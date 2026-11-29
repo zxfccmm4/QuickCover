@@ -15394,6 +15394,236 @@
         }
       }
     }, 
+    "whatsnew.v1_2_7.candidates.body" : {
+      "extractionState" : "manual", 
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "Unlabeled names, handles, and amounts appear as dashed outlines on the canvas for one-tap redaction without over-blurring."
+          }
+        }, 
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "无标签的疑似姓名、账号与金额默认以虚线框温柔提示，点一下即遮，告别过度误糊。"
+          }
+        }, 
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "無標籤的疑似姓名、帳號與金額預設以虛線框輕巧提示，輕點一下即可遮擋，告別過度誤糊。"
+          }
+        }
+      }
+    }, 
+    "whatsnew.v1_2_7.candidates.title" : {
+      "extractionState" : "manual", 
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "Tap-to-Mask Candidate Frames"
+          }
+        }, 
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "零误糊虚线候选框"
+          }
+        }, 
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "零誤糊虛線候選框"
+          }
+        }
+      }
+    }, 
+    "whatsnew.v1_2_7.ner.body" : {
+      "extractionState" : "manual", 
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "Import the 4-bit quantized Chinese NER pack via Files or AirDrop with SHA-256 verification and pure Swift WordPiece inference."
+          }
+        }, 
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "支持通过「文件 / 隔空投送」按需导入 4-bit 中文实体识别包，经 SHA-256 校验后全本地分词推理。"
+          }
+        }, 
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "支援透過「檔案 / AirDrop」按需匯入 4-bit 中文實體辨識套件，經 SHA-256 校驗後於本機分詞推論。"
+          }
+        }
+      }
+    }, 
+    "whatsnew.v1_2_7.ner.title" : {
+      "extractionState" : "manual", 
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "Importable Chinese NER Pack"
+          }
+        }, 
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "离线中文 NER 增强包"
+          }
+        }, 
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "離線中文 NER 增強套件"
+          }
+        }
+      }
+    }, 
+    "whatsnew.v1_2_7.ppocr.body" : {
+      "extractionState" : "manual", 
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "Built-in PP-OCRv4 CoreML works alongside Apple Vision and tiled long-screenshot scanning to catch compressed text and skewed tables."
+          }
+        }, 
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "内置 PP-OCRv4 CoreML 模型与 Apple Vision 协同工作，并支持长截图自动分块识别，显著降低压缩糊图与表格漏字率。"
+          }
+        }, 
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "內建 PP-OCRv4 CoreML 模型與 Apple Vision 協同運作，並支援長截圖自動分塊辨識，大幅降低壓縮模糊圖與表格漏字率。"
+          }
+        }
+      }
+    }, 
+    "whatsnew.v1_2_7.ppocr.title" : {
+      "extractionState" : "manual", 
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "Dual On-Device OCR"
+          }
+        }, 
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "端侧双引擎文字识别"
+          }
+        }, 
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "端側雙引擎文字辨識"
+          }
+        }
+      }
+    }, 
+    "whatsnew.v1_2_7.settings.body" : {
+      "extractionState" : "manual", 
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "Tap the top-right Settings button on the home screen to configure OCR modes, offline model packs, and custom always/never word lists."
+          }
+        }, 
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "点击图库首页右上角设置图标即可切换 OCR 引擎模式、管理本地模型包与维护自定义必遮/白名单词库。"
+          }
+        }, 
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "點擊圖庫首頁右上角設定按鈕即可切換 OCR 引擎模式、管理本機模型套件並維護自訂必遮/白名詞庫。"
+          }
+        }
+      }
+    }, 
+    "whatsnew.v1_2_7.settings.title" : {
+      "extractionState" : "manual", 
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "Apple-Native Settings & Dictionary"
+          }
+        }, 
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "全新首页设置与隐私词库"
+          }
+        }, 
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "全新首頁設定與隱私詞庫"
+          }
+        }
+      }
+    }, 
+    "whatsnew.v1_2_7.visual.body" : {
+      "extractionState" : "manual", 
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "Built-in YOLOv8n CoreML license plate detector plus zero-model chat avatar and header detection, running completely offline."
+          }
+        }, 
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "内置轻量级实景车牌检测模型与聊天界面头像、顶栏昵称检测，全部特征在本地毫秒级识别。"
+          }
+        }, 
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "內建輕量級實景車牌偵測模型與聊天介面頭像、頂欄暱稱偵測，所有特徵在本機毫秒級辨識。"
+          }
+        }
+      }
+    }, 
+    "whatsnew.v1_2_7.visual.title" : {
+      "extractionState" : "manual", 
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "On-Device Plate & Avatar Detection"
+          }
+        }, 
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "实景车牌与头像智能检测"
+          }
+        }, 
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "實景車牌與頭像智慧偵測"
+          }
+        }
+      }
+    }, 
     "whatsnew.versionFormat" : {
       "extractionState" : "manual", 
       "localizations" : {

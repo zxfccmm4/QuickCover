@@ -116,6 +116,52 @@ enum WhatsNewCatalog {
 
     static let releases: [WhatsNewRelease] = [
         WhatsNewRelease(
+            version: "1.2-7",
+            releaseNotesURL: URL(string: "https://github.com/zxfccmm4/QuickCover/releases/tag/v1.2-7")!,
+            features: [
+                WhatsNewFeature(
+                    id: "v1_2_7-ppocr",
+                    systemImage: "text.viewfinder",
+                    accent: .teal,
+                    titleKey: "whatsnew.v1_2_7.ppocr.title",
+                    descriptionKey: "whatsnew.v1_2_7.ppocr.body",
+                    platform: .all
+                ),
+                WhatsNewFeature(
+                    id: "v1_2_7-visual",
+                    systemImage: "car.fill",
+                    accent: .orange,
+                    titleKey: "whatsnew.v1_2_7.visual.title",
+                    descriptionKey: "whatsnew.v1_2_7.visual.body",
+                    platform: .all
+                ),
+                WhatsNewFeature(
+                    id: "v1_2_7-candidates",
+                    systemImage: "rectangle.3.group.fill",
+                    accent: .blue,
+                    titleKey: "whatsnew.v1_2_7.candidates.title",
+                    descriptionKey: "whatsnew.v1_2_7.candidates.body",
+                    platform: .all
+                ),
+                WhatsNewFeature(
+                    id: "v1_2_7-ner",
+                    systemImage: "cpu.fill",
+                    accent: .indigo,
+                    titleKey: "whatsnew.v1_2_7.ner.title",
+                    descriptionKey: "whatsnew.v1_2_7.ner.body",
+                    platform: .all
+                ),
+                WhatsNewFeature(
+                    id: "v1_2_7-settings",
+                    systemImage: "gearshape.fill",
+                    accent: .green,
+                    titleKey: "whatsnew.v1_2_7.settings.title",
+                    descriptionKey: "whatsnew.v1_2_7.settings.body",
+                    platform: .all
+                ),
+            ]
+        ),
+        WhatsNewRelease(
             version: "1.1-6",
             releaseNotesURL: URL(string: "https://github.com/zxfccmm4/QuickCover/releases/tag/v1.1-6")!,
             features: [
