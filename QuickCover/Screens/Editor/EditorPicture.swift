@@ -96,6 +96,11 @@ struct EditorPicture: View {
         return model.items.filter { $0.origin == .suggestion && !$0.isOn }
     }
 
+    private var uncoveredCandidates: [MaskItem] {
+        guard !model.showsOriginal else { return [] }
+        return model.uncoveredCandidates
+    }
+
     // MARK: - Body
 
     var body: some View {
@@ -127,6 +132,11 @@ struct EditorPicture: View {
 
             ForEach(uncoveredSuggestions) { item in
                 UncoveredSuggestionOutline(rect: scaled(fittedRect(for: item.bounds)))
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            }
+
+            ForEach(uncoveredCandidates) { item in
+                CandidateSuggestionOutline(rect: scaled(fittedRect(for: item.bounds)))
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
             }
 

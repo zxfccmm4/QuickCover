@@ -20,10 +20,22 @@ struct EditorScreen: View {
     @State private var zoomResetTrigger = 0
     @State private var aiToastMessage: String?
     @State private var aiToastTask: Task<Void, Never>?
+    @State private var candidateBannerDismissed = false
+    @State private var dictionaryShown = false
 
     private var isFinding: Bool { model.recognition == .running }
     private var enabledCount: Int { model.enabledItems.count }
-    private var isSheetOpen: Bool { model.reviewShown || model.watermarkShown || model.emojiPickerShown }
+    private var isSheetOpen: Bool { model.reviewShown || model.watermarkShown || model.emojiPickerShown || dictionaryShown }
+
+    private var showsCandidateBanner: Bool {
+        !candidateBannerDismissed &&
+        !isSheetOpen &&
+        !showsStyleTray &&
+        callout == nil &&
+        !showsDrawHint &&
+        model.recognition == .done &&
+        !model.uncoveredCandidates.isEmpty
+    }
 
     private var callout: EditorCallout.Kind? {
         guard !calloutDismissed, !isSheetOpen else { return nil }
@@ -117,7 +129,7 @@ struct EditorScreen: View {
                     .transition(.opacity.combined(with: .move(edge: .top)))
                 }
 
-                if showsStyleTray || callout != nil || showsDrawHint {
+                if showsStyleTray || callout != nil || showsDrawHint || showsCandidateBanner {
                     GlassEffectContainer(spacing: 12) {
                         Group {
                             if showsStyleTray {
@@ -146,6 +158,12 @@ struct EditorScreen: View {
                                     .glassEffectID("drawHint", in: glassNamespace)
                                     .glassEffectTransition(.matchedGeometry)
                                     .transition(.opacity)
+                            } else if showsCandidateBanner {
+                                candidateBannerCapsule
+                                    .padding(.bottom, EditorLayout.drawCapsuleOverBar)
+                                    .glassEffectID("candidateBanner", in: glassNamespace)
+                                    .glassEffectTransition(.materialize)
+                                    .transition(.opacity.combined(with: .move(edge: .bottom)))
                             }
                         }
                     }
@@ -275,6 +293,12 @@ struct EditorScreen: View {
                             set: { model.setAutoAppleIntelligence($0) }
                         )
                     )
+
+                    Button {
+                        dictionaryShown = true
+                    } label: {
+                        Label("privacy.dictMenuTitle", systemImage: "text.book.closed")
+                    }
                 } label: {
                     Image(systemName: "sparkles")
                         .fontWeight(.semibold)
@@ -318,6 +342,10 @@ struct EditorScreen: View {
         .sheet(isPresented: emojiPickerShown) {
             EmojiPickerSheet()
                 .environment(model)
+                .preferredColorScheme(.dark)
+        }
+        .sheet(isPresented: $dictionaryShown) {
+            PrivacyDictionarySheet(embeddedInNavigation: false)
                 .preferredColorScheme(.dark)
         }
         .task(id: isFinding) {
@@ -414,6 +442,42 @@ struct EditorScreen: View {
     }
 
     // MARK: - Actions
+
+    private var candidateBannerCapsule: some View {
+        HStack(spacing: 10) {
+            Button {
+                model.coverAllCandidates()
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "eye.trianglebadge.exclamationmark")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.orange)
+                    Text(verbatim: L10n.candidatesBanner(model.uncoveredCandidates.count))
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.white)
+                }
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                candidateBannerDismissed = true
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(.white.opacity(0.65))
+                    .padding(4)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("privacy.dismissBanner")
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .glassEffect(.regular.interactive(), in: .capsule)
+        .overlay(
+            Capsule()
+                .stroke(Color.orange.opacity(0.45), lineWidth: 0.8)
+        )
+    }
 
     private func triggerSmartScan(applyMagicErase: Bool) {
         Task { @MainActor in

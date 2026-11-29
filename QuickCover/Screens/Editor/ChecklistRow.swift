@@ -9,7 +9,7 @@ struct ChecklistRow: View {
     let locate: @MainActor () -> Void
 
     private var title: String {
-        L10n.rowTitle(item.rowKind, number: number)
+        item.checklistTitle(number: number)
     }
 
     private var activeTint: Color {
@@ -24,7 +24,7 @@ struct ChecklistRow: View {
 
     var body: some View {
         RowContent(
-            systemImage: item.rowKind.systemImage,
+            systemImage: item.displaySystemImage,
             title: Text(verbatim: title),
             footnote: item.rowKind.footnoteKey.map { Text(LocalizedStringKey($0)) },
             ground: isOn ? activeTint.opacity(0.18) : Theme.fill,

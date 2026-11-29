@@ -11,6 +11,8 @@ struct MaskItem: Identifiable, Equatable, Sendable {
     enum Origin: Sendable, Equatable {
         /// Found by the recognizer and on by default.
         case suggestion
+        /// Medium-confidence suspected privacy item: off by default, shown as dashed outline for 1-tap cover.
+        case candidate
         /// Drawn by hand.
         case manual
         /// A text line no rule matched; off until asked for.
@@ -22,6 +24,8 @@ struct MaskItem: Identifiable, Equatable, Sendable {
     var origin: Origin
     /// For text that matched a rule, which one.
     var rule: TextRule?
+    /// True when detected as a non-face chat avatar.
+    var isAvatar: Bool
     /// The boxes of the item, each top-left, top-right, bottom-right, bottom-left, in upright
     /// full-size pixels.
     var quads: [[CGPoint]]
@@ -35,12 +39,13 @@ struct MaskItem: Identifiable, Equatable, Sendable {
     var textHeight: CGFloat?
 
     init(id: Int, group: Group, origin: Origin, rule: TextRule?, quads: [[CGPoint]], isOn: Bool, evidence: String,
-         textHeight: CGFloat? = nil) {
+         textHeight: CGFloat? = nil, isAvatar: Bool = false) {
         precondition(!quads.isEmpty, "an item is at least one box")
         self.id = id
         self.group = group
         self.origin = origin
         self.rule = rule
+        self.isAvatar = isAvatar
         self.quads = quads
         self.isOn = isOn
         self.evidence = evidence
@@ -48,9 +53,9 @@ struct MaskItem: Identifiable, Equatable, Sendable {
     }
 
     init(id: Int, group: Group, origin: Origin, rule: TextRule?, quad: [CGPoint], isOn: Bool, evidence: String,
-         textHeight: CGFloat? = nil) {
+         textHeight: CGFloat? = nil, isAvatar: Bool = false) {
         self.init(id: id, group: group, origin: origin, rule: rule, quads: [quad], isOn: isOn, evidence: evidence,
-                  textHeight: textHeight)
+                  textHeight: textHeight, isAvatar: isAvatar)
     }
 
     var quad: [CGPoint] { quads[0] }
@@ -65,15 +70,15 @@ struct MaskItem: Identifiable, Equatable, Sendable {
 
     var findings: [Finding] {
         quads.map {
-            Finding(kind: Kind.of(group), rule: rule, quad: $0, evidence: evidence,
+            Finding(kind: Kind.of(group, isAvatar: isAvatar), rule: rule, quad: $0, evidence: evidence,
                     textHeight: textHeight, drawnByHand: origin == .manual)
         }
     }
 
     private enum Kind {
-        static func of(_ group: Group) -> Finding.Kind {
+        static func of(_ group: Group, isAvatar: Bool) -> Finding.Kind {
             switch group {
-            case .face: .face
+            case .face: isAvatar ? .avatar : .face
             case .text: .text
             case .code: .code
             }
@@ -255,6 +260,7 @@ final class EditorModel {
     /// Live status for Apple Intelligence on-device semantic privacy detection.
     private(set) var isRunningIntelligence = false
     private(set) var lastIntelligenceAddedCount: Int?
+    private(set) var lastIntelligenceCandidateCount: Int?
     private(set) var lastIntelligenceEngine: AppleIntelligenceAdvisor.Engine?
     /// Latest interactive magic sparkle / shimmer burst for `EditorPicture` to render.
     private(set) var magicBurst: MagicBurstEvent?
@@ -263,7 +269,10 @@ final class EditorModel {
     private var undoStack: [[MaskItem]] = []
     private var redoStack: [[MaskItem]] = []
     private var recognitionTask: Task<Void, Never>?
-    var recognitionTimeout: Duration = .seconds(8)
+    /// Scaled `TextLine`s from the most recent `adopt(_:)` so semantic scans retain rawQuads & segments.
+    @ObservationIgnored private var adoptedScaledTextLines: [TextLine] = []
+    @ObservationIgnored private var lastRecognitionPicture: CGImage?
+    var recognitionTimeout: Duration = .seconds(12)
     @ObservationIgnored var onStyleChanged: ((MaskStyle) -> Void)?
 
     init(picture: PictureSource, previewLongSide: Int = 2048, defaults: UserDefaults = .standard) {
@@ -351,7 +360,10 @@ final class EditorModel {
         showsOriginal = false
         drawToolOn = false
         lastIntelligenceAddedCount = nil
+        lastIntelligenceCandidateCount = nil
         lastIntelligenceEngine = nil
+        adoptedScaledTextLines = []
+        lastRecognitionPicture = nil
         recognition = .running
         startRecognition()
     }
@@ -367,11 +379,25 @@ final class EditorModel {
     }
 
     private func recognize() async {
-        let recognizer = Recognizer()
-        let preview = preview
+        let ocrMode = LocalModelManager.shared.ocrEngineMode
+        let ocrDir = LocalModelManager.shared.offlineDirectory(for: .paddleOCR)
+        let options = Recognizer.Options(
+            enableLongImageTiling: true,
+            enableZeroFaceSecondPass: true,
+            enableSelectiveCorrection: true,
+            ocrEngineMode: ocrMode,
+            paddleOCROfflineDirectory: ocrDir
+        )
+        let recognizer = Recognizer(options: options)
+        let picture = self.picture
+        let fallbackPreview = self.preview
         let timeout = recognitionTimeout
-        let outcome = await withTaskGroup(of: RecognitionResult?.self) { group in
-            group.addTask { try? await recognizer.recognize(preview) }
+        let outcome = await withTaskGroup(of: (RecognitionResult, CGImage)?.self) { group in
+            group.addTask {
+                let input = picture.recognitionImage() ?? fallbackPreview
+                guard let result = try? await recognizer.recognize(input) else { return nil }
+                return (result, input)
+            }
             group.addTask {
                 try? await Task.sleep(for: timeout)
                 return nil
@@ -381,14 +407,15 @@ final class EditorModel {
             return first
         }
         guard !Task.isCancelled else { return }
-        if let result = outcome {
+        if let (result, recognitionInput) = outcome {
+            lastRecognitionPicture = recognitionInput
             adopt(result)
             recognition = .done
             let initialRects = enabledItems.map(\.bounds)
             if !initialRects.isEmpty {
                 emitBurst(rects: initialRects, kind: preferences.style == .conceal ? .erase : .cover)
             }
-            if preferences.autoAppleIntelligence && AppleIntelligenceAdvisor.isAppleIntelligenceAvailable {
+            if preferences.autoAppleIntelligence {
                 await runAppleIntelligenceScan(applyMagicErase: false, silentWhenNone: true)
             }
         } else {
@@ -397,42 +424,136 @@ final class EditorModel {
         recognitionTask = nil
     }
 
-    /// Runs on-device Apple Intelligence (`FoundationModels` / contextual privacy advisor) over
-    /// uncovered text lines to automatically detect personal names, addresses, handles, and order codes.
-    /// Optionally switches active masking style to seamless Magic Erase (`.conceal`).
+    /// Runs on-device semantic PII detection (2D Layout KV, Native NLP, Custom Dictionary, CoreML NER,
+    /// and Windowed Apple Intelligence) across all OCR lines, adding precise substring masks for
+    /// high-confidence items and dashed canvas candidates for medium-confidence items.
     @discardableResult
     func runAppleIntelligenceScan(applyMagicErase: Bool = false, silentWhenNone: Bool = false) async -> Int {
         guard !isRunningIntelligence else { return 0 }
         isRunningIntelligence = true
         defer { isRunningIntelligence = false }
 
-        let candidates = items.enumerated().filter { $0.element.origin == .textLine && !$0.element.isOn }
-        let candidateTexts = candidates.map(\.element.evidence)
-        let advice = await AppleIntelligenceAdvisor.detectSensitiveLines(candidateTexts)
+        let allLines: [TextLine] = if !adoptedScaledTextLines.isEmpty {
+            adoptedScaledTextLines
+        } else {
+            items.filter { $0.origin == .textLine }.map {
+                TextLine(quad: $0.quad, text: $0.evidence, lineHeight: $0.textHeight)
+            }
+        }
+        let existingFindings = items.filter { $0.origin == .suggestion || $0.origin == .candidate }.flatMap(\.findings)
+        let customSnapshot = CustomWordListStore.shared.snapshot()
+        let nerProvider = LocalModelManager.shared.activeNERProviderSnapshot()
+
+        let report = await AppleIntelligenceAdvisor.detectSensitiveEntities(
+            lines: allLines,
+            existingFindings: existingFindings,
+            imageSize: size,
+            image: lastRecognitionPicture,
+            customWords: customSnapshot,
+            nerProvider: nerProvider,
+            allowAppleIntelligence: true
+        )
         guard !Task.isCancelled else { return 0 }
 
-        var newlyCoveredRects: [CGRect] = []
-        let targetIndices = advice.sensitiveLineIndices.compactMap { idx -> Int? in
-            guard idx >= 0, idx < candidates.count else { return nil }
-            return candidates[idx].offset
+        // Merge any visual privacy findings (CoreML license plates / chat avatars) when image pixels exist.
+        var extraVisuals = report.avatarFindings
+        if let recPic = lastRecognitionPicture {
+            let visualDetector = LocalModelManager.shared.activeVisualDetector()
+            let existingFaces = items.filter { $0.group == .face }.map(\.bounds)
+            let layout = LayoutContext(scene: report.scene, kvHits: [], avatarFindings: [], lineRoles: [:])
+            let visualHits = await visualDetector.detect(in: recPic, layout: layout, existingFaces: existingFaces)
+            for hit in visualHits where !extraVisuals.contains(hit) {
+                extraVisuals.append(hit)
+            }
         }
 
-        if !targetIndices.isEmpty {
-            pushUndo()
-            for itemIndex in targetIndices {
-                items[itemIndex].isOn = true
-                newlyCoveredRects.append(items[itemIndex].bounds)
+        let existingCoveredBoxes = items.filter { $0.origin == .suggestion || $0.origin == .candidate }.map(\.bounds)
+        var newHighItems: [MaskItem] = []
+        var newCandidateItems: [MaskItem] = []
+
+        func alreadyPresent(_ box: CGRect, in pool: [CGRect]) -> Bool {
+            let boxArea = max(box.width * box.height, 1)
+            return pool.contains { existing in
+                let inter = box.intersection(existing)
+                guard !inter.isNull else { return false }
+                let minArea = max(min(boxArea, existing.width * existing.height), 1)
+                return (inter.width * inter.height) / minArea >= 0.65
             }
+        }
+
+        for hit in report.findings {
+            guard allLines.indices.contains(hit.lineIndex) else { continue }
+            let line = allLines[hit.lineIndex]
+            let quad = SubstringQuadMapper.quad(for: hit.range, in: line, rule: hit.rule, allLines: allLines)
+            let rect = Geometry.bounds(of: quad)
+            let checkPool = existingCoveredBoxes + newHighItems.map(\.bounds) + newCandidateItems.map(\.bounds)
+            guard !alreadyPresent(rect, in: checkPool) else { continue }
+
+            let isHigh = hit.confidence == .high
+            let item = MaskItem(
+                id: nextID,
+                group: .text,
+                origin: isHigh ? .suggestion : .candidate,
+                rule: hit.rule,
+                quads: [quad],
+                isOn: isHigh,
+                evidence: hit.exactText,
+                textHeight: line.lineHeight
+            )
+            nextID += 1
+            if isHigh {
+                newHighItems.append(item)
+            } else {
+                newCandidateItems.append(item)
+            }
+        }
+
+        let recScale: CGSize = if let pic = lastRecognitionPicture, pic.width > 0, pic.height > 0 {
+            CGSize(width: size.width / CGFloat(pic.width), height: size.height / CGFloat(pic.height))
+        } else {
+            CGSize(width: 1, height: 1)
+        }
+
+        for visual in extraVisuals {
+            let scaled = visual.scaled(by: recScale)
+            let checkPool = existingCoveredBoxes + newHighItems.map(\.bounds) + newCandidateItems.map(\.bounds)
+            guard !alreadyPresent(scaled.box, in: checkPool) else { continue }
+            let isHigh = scaled.confidence == .high
+            let item = MaskItem(
+                id: nextID,
+                group: group(of: scaled),
+                origin: isHigh ? .suggestion : .candidate,
+                rule: scaled.rule,
+                quads: scaled.quads,
+                isOn: isHigh,
+                evidence: scaled.evidence,
+                textHeight: scaled.textHeight,
+                isAvatar: scaled.kind == .avatar
+            )
+            nextID += 1
+            if isHigh {
+                newHighItems.append(item)
+            } else {
+                newCandidateItems.append(item)
+            }
+        }
+
+        if !newHighItems.isEmpty || !newCandidateItems.isEmpty {
+            pushUndo()
+            items.append(contentsOf: newHighItems)
+            items.append(contentsOf: newCandidateItems)
         }
 
         if applyMagicErase && preferences.style != .conceal {
             setStyle(.conceal)
         }
 
-        lastIntelligenceEngine = advice.engine
+        let newlyCoveredRects = newHighItems.map(\.bounds)
+        lastIntelligenceEngine = report.engine
         if !silentWhenNone || !newlyCoveredRects.isEmpty {
             lastIntelligenceAddedCount = newlyCoveredRects.count
         }
+        lastIntelligenceCandidateCount = newCandidateItems.count
 
         let burstRects = !newlyCoveredRects.isEmpty ? newlyCoveredRects : enabledItems.map(\.bounds)
         if !burstRects.isEmpty {
@@ -446,17 +567,36 @@ final class EditorModel {
     func adopt(_ result: RecognitionResult) {
         var scale = CGSize(width: size.width / max(result.size.width, 1), height: size.height / max(result.size.height, 1))
         if result.size == .zero { scale = CGSize(width: 1, height: 1) }
+        let scaledResult = result.scaled(by: scale)
+        adoptedScaledTextLines = scaledResult.textLines
+
         var new: [MaskItem] = []
-        for finding in result.findings {
-            let scaled = finding.scaled(by: scale)
-            new.append(MaskItem(id: nextID, group: group(of: finding), origin: .suggestion, rule: finding.rule,
-                                quads: scaled.quads, isOn: true, evidence: finding.evidence, textHeight: scaled.textHeight))
+        for finding in scaledResult.findings {
+            let isHigh = finding.confidence == .high
+            new.append(MaskItem(
+                id: nextID,
+                group: group(of: finding),
+                origin: isHigh ? .suggestion : .candidate,
+                rule: finding.rule,
+                quads: finding.quads,
+                isOn: isHigh,
+                evidence: finding.evidence,
+                textHeight: finding.textHeight,
+                isAvatar: finding.kind == .avatar
+            ))
             nextID += 1
         }
-        for line in result.textLines {
-            new.append(MaskItem(id: nextID, group: .text, origin: .textLine, rule: nil,
-                                quads: [line.quad.map { CGPoint(x: $0.x * scale.width, y: $0.y * scale.height) }],
-                                isOn: false, evidence: line.text, textHeight: line.lineHeight.map { $0 * scale.height }))
+        for line in scaledResult.textLines {
+            new.append(MaskItem(
+                id: nextID,
+                group: .text,
+                origin: .textLine,
+                rule: nil,
+                quads: [line.quad],
+                isOn: false,
+                evidence: line.text,
+                textHeight: line.lineHeight
+            ))
             nextID += 1
         }
         items = new
@@ -466,7 +606,7 @@ final class EditorModel {
 
     private func group(of finding: Finding) -> MaskItem.Group {
         switch finding.kind {
-        case .face: .face
+        case .face, .avatar: .face
         case .text: .text
         case .code: .code
         }
@@ -665,16 +805,39 @@ final class EditorModel {
         magicBurst = MagicBurstEvent(rects: rects, kind: kind)
     }
 
+    /// Medium-confidence suspected privacy items currently awaiting user confirmation on canvas.
+    var uncoveredCandidates: [MaskItem] {
+        items.filter { $0.origin == .candidate && !$0.isOn }
+    }
+
+    /// One-tap undoable action to cover every medium-confidence candidate item on the canvas.
+    func coverAllCandidates() {
+        let changedIndices = items.indices.filter { items[$0].origin == .candidate && !items[$0].isOn }
+        guard !changedIndices.isEmpty else { return }
+        pushUndo()
+        var rects: [CGRect] = []
+        for index in changedIndices {
+            items[index].isOn = true
+            rects.append(items[index].bounds)
+        }
+        emitBurst(rects: rects, kind: activeCoverBurstKind)
+    }
+
     /// Finds an uncovered item hit by a tap in upright full-size pixels.
     func uncoveredItem(at point: CGPoint, minimumSide: CGFloat, smallTargetPad: CGFloat) -> MaskItem? {
-        items.first { item in
+        if let candidate = items.first(where: {
+            $0.origin == .candidate && !$0.isOn && hits($0, at: point, minimumSide: minimumSide, smallTargetPad: smallTargetPad)
+        }) {
+            return candidate
+        }
+        return items.first { item in
             guard !item.isOn else { return false }
             return hits(item, at: point, minimumSide: minimumSide, smallTargetPad: smallTargetPad)
         }
     }
 
-    /// Finds the topmost item (preferring hand-drawn boxes, then covered suggestions, then uncovered
-    /// text lines) at `point` in upright full-size pixels for direct tap-to-toggle/select on canvas.
+    /// Finds the topmost item (preferring hand-drawn boxes, then covered suggestions, then dashed
+    /// candidates, then uncovered suggestions/text lines) at `point` in upright full-size pixels.
     func hitItem(at point: CGPoint, minimumSide: CGFloat, smallTargetPad: CGFloat) -> MaskItem? {
         if let manual = items.reversed().first(where: {
             $0.origin == .manual && $0.isOn && hits($0, at: point, minimumSide: minimumSide, smallTargetPad: smallTargetPad)

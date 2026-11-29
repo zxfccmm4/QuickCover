@@ -7,10 +7,14 @@ import Foundation
 /// taken from the items and put in reading order here, the way the model orders its own list.
 enum ReviewSheetSections {
 
-    /// Everything that is not a plain text line, in the model's order: by kind (faces, phone
-    /// numbers, …, codes, hand-drawn boxes), then top to bottom, left to right.
+    /// High-confidence auto-suggestions and hand-drawn items (excludes candidates and plain text lines).
     static func suggestions(in items: [MaskItem]) -> [MaskItem] {
-        items.filter { $0.origin != .textLine }.sorted(by: isBefore)
+        items.filter { $0.origin != .textLine && $0.origin != .candidate }.sorted(by: isBefore)
+    }
+
+    /// Medium-confidence suspected privacy items awaiting user tap confirmation.
+    static func candidates(in items: [MaskItem]) -> [MaskItem] {
+        items.filter { $0.origin == .candidate }.sorted(by: isBefore)
     }
 
     /// The text lines no rule matched, top to bottom, left to right:「文字 1」「文字 2」…

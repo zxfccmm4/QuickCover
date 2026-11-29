@@ -75,7 +75,7 @@ enum RowKind: String, CaseIterable, Sendable, Equatable {
         self == .plate ? "4.5.14" : nil
     }
 
-    /// Which kind of row an item is.
+    /// Which kind of row an item is (preserves exact 13 spec rows in `RowKind.allCases`).
     init(of item: MaskItem) {
         switch (item.group, item.origin, item.rule) {
         case (.face, _, _):
@@ -92,11 +92,58 @@ enum RowKind: String, CaseIterable, Sendable, Equatable {
             case .ipv4: self = .ipv4
             case .reference: self = .reference
             case .plate: self = .plate
+            case .landline, .intlPhone: self = .phone
+            case .passport, .creditCode: self = .idNumber
+            case .secret, .otp, .accountHandle, .financial: self = .reference
+            case .personName, .address, .organization, .customWord: self = .text
             }
         case (.text, _, nil):
             self = .text
         case (.code, _, _):
             self = item.codeKind == .qr ? .qrCode : .barcode
+        }
+    }
+}
+
+extension MaskItem {
+    /// Rich display icon in ChecklistRow for extended privacy & avatar items without altering `RowKind.allCases`.
+    var displaySystemImage: String {
+        if isAvatar { return "person.crop.circle" }
+        guard let rule else { return rowKind.systemImage }
+        switch rule {
+        case .landline: return "phone.connection.fill"
+        case .intlPhone: return "globe"
+        case .passport: return "person.text.rectangle.fill"
+        case .secret: return "key.fill"
+        case .creditCode, .organization: return "building.2.fill"
+        case .personName: return "person.fill"
+        case .address: return "mappin.and.ellipse"
+        case .accountHandle: return "at"
+        case .financial: return "yensign.circle.fill"
+        case .otp: return "lock.shield.fill"
+        case .customWord: return "tag.fill"
+        default: return rowKind.systemImage
+        }
+    }
+
+    /// Rich localization key for extended privacy categories; nil falls back to `rowKind.rawValue`.
+    var extendedTitleKey: String? {
+        if isAvatar { return "row.avatar" }
+        guard let rule else { return nil }
+        switch rule {
+        case .landline: return "row.landline"
+        case .intlPhone: return "row.intlPhone"
+        case .passport: return "row.passport"
+        case .secret: return "row.secret"
+        case .creditCode: return "row.creditCode"
+        case .personName: return "row.personName"
+        case .address: return "row.address"
+        case .organization: return "row.organization"
+        case .accountHandle: return "row.accountHandle"
+        case .financial: return "row.financial"
+        case .otp: return "row.otp"
+        case .customWord: return "row.customWord"
+        default: return nil
         }
     }
 }
@@ -117,6 +164,16 @@ extension MaskItem {
         guard bounds.height > 0 else { return nil }
         let aspect = bounds.width / bounds.height
         return (0.75...1.33).contains(aspect) ? .qr : .barcode
+    }
+
+    /// The title of a checklist row (copy.md §4.5):「人臉」, or「人臉 2」when the kind has several;
+    /// "Face 2" in English.
+    func checklistTitle(number: Int?, bundle: Bundle? = nil) -> String {
+        if let extendedTitleKey {
+            let name = L10n.text(extendedTitleKey, bundle: bundle)
+            return number.map { "\(name) \($0)" } ?? name
+        }
+        return L10n.rowTitle(rowKind, number: number, bundle: bundle)
     }
 
     /// The row of copy.md §4.5 that names this item in Review Each Item.

@@ -1004,7 +1004,7 @@ enum MaskRenderer {
         }
         let scale = strength.multiplier
         let scaledFloor = floor * scale
-        if finding.kind == .face {
+        if finding.kind == .face || finding.kind == .avatar {
             let effectiveGrain = BlurGrain(divisor: blurGrain.divisor / scale, floor: blurGrain.floor * scale)
             let cell = (style == .mosaic || style == .stripes)
                 ? max(scaledFloor, bounds.height / (6 / scale))

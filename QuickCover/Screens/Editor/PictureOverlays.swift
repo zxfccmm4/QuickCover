@@ -91,6 +91,29 @@ struct UncoveredSuggestionOutline: View {
     }
 }
 
+/// Subtle warm amber dashed outline around a medium-confidence suspected privacy candidate
+/// (e.g. unlabeled person name or group nickname) awaiting a single tap to cover.
+struct CandidateSuggestionOutline: View {
+    let rect: CGRect
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .strokeBorder(Color.black.opacity(0.42), lineWidth: 2)
+            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                .strokeBorder(Color.orange.opacity(0.92), style: StrokeStyle(lineWidth: 1.5, dash: [5, 3]))
+                .background(
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .fill(Color.orange.opacity(0.07))
+                )
+        }
+        .frame(width: rect.width, height: rect.height)
+        .position(x: rect.midX, y: rect.midY)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 /// Interactive iridescent rubber-band overlay while dragging a manual cover or magic-erase box.
 struct DrawBoxOverlay: View {
     let rect: CGRect

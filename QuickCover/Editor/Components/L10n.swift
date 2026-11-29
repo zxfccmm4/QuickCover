@@ -101,6 +101,13 @@ enum L10n {
         return String(format: format, locale: locale, count)
     }
 
+    /// Floating banner prompt when medium-confidence suspected privacy candidates are found on canvas.
+    static func candidatesBanner(_ count: Int, bundle: Bundle? = nil) -> String {
+        let format = text("ai.candidatesBannerFormat", bundle: bundle)
+        let locale = bundle.flatMap(locale(for:)) ?? .current
+        return String(format: format, locale: locale, count)
+    }
+
     /// Formatted app version string for the About screen header (e.g. "Version 1.0 (3)" / "版本 1.0 (3)").
     static func aboutVersion(_ version: String, build: String, bundle: Bundle? = nil) -> String {
         let format = text("about.versionFormat", bundle: bundle)

@@ -8,6 +8,7 @@ struct ReviewSheet: View {
     @State private var batchFeedbackCount = 0
 
     private var suggestions: [MaskItem] { ReviewSheetSections.suggestions(in: model.items) }
+    private var candidates: [MaskItem] { ReviewSheetSections.candidates(in: model.items) }
     private var textLines: [MaskItem] { ReviewSheetSections.textLines(in: model.items) }
 
     private var availableBatchGroups: [(group: MaskItem.Group, count: Int, titleKey: LocalizedStringKey, systemImage: String)] {
@@ -53,7 +54,35 @@ struct ReviewSheet: View {
                     )
                     .listRowBackground(sheetCardFill)
 
-                    if !textLines.isEmpty {
+                    if !candidates.isEmpty {
+                    Section {
+                        ForEach(candidates) { item in
+                            ChecklistRow(
+                                item: item,
+                                number: model.ordinal(of: item),
+                                isOn: binding(item)
+                            ) {
+                                locate(item)
+                            }
+                            .listRowBackground(sheetCardFill)
+                        }
+                    } header: {
+                        HStack {
+                            Text("review.candidatesSection")
+                            Spacer()
+                            if !model.uncoveredCandidates.isEmpty {
+                                Button("ai.coverAllCandidates") {
+                                    model.coverAllCandidates()
+                                    batchFeedbackCount += 1
+                                }
+                                .font(.footnote.weight(.semibold))
+                                .textCase(nil)
+                            }
+                        }
+                    }
+                }
+
+                if !textLines.isEmpty {
                         intelligenceRow
                             .listRowBackground(sheetCardFill)
                     }
@@ -78,6 +107,34 @@ struct ReviewSheet: View {
                                         Label("review.delete", systemImage: "trash")
                                     }
                                 }
+                            }
+                        }
+                    }
+                }
+
+                if !candidates.isEmpty {
+                    Section {
+                        ForEach(candidates) { item in
+                            ChecklistRow(
+                                item: item,
+                                number: model.ordinal(of: item),
+                                isOn: binding(item)
+                            ) {
+                                locate(item)
+                            }
+                            .listRowBackground(sheetCardFill)
+                        }
+                    } header: {
+                        HStack {
+                            Text("review.candidatesSection")
+                            Spacer()
+                            if !model.uncoveredCandidates.isEmpty {
+                                Button("ai.coverAllCandidates") {
+                                    model.coverAllCandidates()
+                                    batchFeedbackCount += 1
+                                }
+                                .font(.footnote.weight(.semibold))
+                                .textCase(nil)
                             }
                         }
                     }

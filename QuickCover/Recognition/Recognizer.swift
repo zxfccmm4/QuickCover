@@ -6,11 +6,27 @@ import Vision
 /// Something to hide: one box over the upright picture, in pixels from its top-left corner.
 struct Finding: Equatable, Sendable {
     enum Kind: String, Sendable {
-        case face, text, code
+        case face, avatar, text, code
+    }
+
+    enum Confidence: String, Sendable {
+        /// High-confidence privacy item: masked automatically by default.
+        case high
+        /// Medium-confidence / contextual candidate: surfaced as a dashed outline for one-tap review.
+        case medium
+    }
+
+    enum DetectionSource: String, Sendable {
+        case visionRule
+        case layoutKV
+        case nativeNLP
+        case appleIntelligence
+        case coreML
+        case customWord
     }
 
     let kind: Kind
-    /// For text, the rule that matched. Nil for faces and codes.
+    /// For text, the rule that matched. Nil for faces, avatars and codes.
     let rule: TextRule?
     /// The smallest rectangle around `quad` and every box in `parts`.
     let box: CGRect
@@ -31,6 +47,8 @@ struct Finding: Equatable, Sendable {
     let textHeight: CGFloat?
     /// A box drawn by hand: nothing was read under it.
     let drawnByHand: Bool
+    let confidence: Confidence
+    let source: DetectionSource
 
     /// Every box of the item, `quad` first.
     var quads: [[CGPoint]] { [quad] + parts }
@@ -46,7 +64,7 @@ struct Finding: Equatable, Sendable {
     /// The same box under another rule: a number cut across two lines is named by its whole length.
     func labelled(_ rule: TextRule) -> Finding {
         Finding(kind: kind, rule: rule, pieces: quads, evidence: evidence, tolerant: tolerant,
-                textHeight: textHeight, drawnByHand: drawnByHand)
+                textHeight: textHeight, drawnByHand: drawnByHand, confidence: confidence, source: source)
     }
 
     /// The same thing in a picture scaled by `scale`.
@@ -54,19 +72,21 @@ struct Finding: Equatable, Sendable {
         Finding(kind: kind, rule: rule,
                 pieces: quads.map { $0.map { CGPoint(x: $0.x * scale.width, y: $0.y * scale.height) } },
                 evidence: evidence, tolerant: tolerant, textHeight: textHeight.map { $0 * scale.height },
-                drawnByHand: drawnByHand)
+                drawnByHand: drawnByHand, confidence: confidence, source: source)
     }
 
     /// One box.
     init(kind: Kind, rule: TextRule? = nil, quad: [CGPoint], evidence: String = "", tolerant: Bool = false,
-         textHeight: CGFloat? = nil, drawnByHand: Bool = false) {
+         textHeight: CGFloat? = nil, drawnByHand: Bool = false,
+         confidence: Confidence = .high, source: DetectionSource = .visionRule) {
         self.init(kind: kind, rule: rule, pieces: [quad], evidence: evidence, tolerant: tolerant,
-                  textHeight: textHeight, drawnByHand: drawnByHand)
+                  textHeight: textHeight, drawnByHand: drawnByHand, confidence: confidence, source: source)
     }
 
     /// The boxes of one item, at least one: the first is `quad`, the others are `parts`.
     init(kind: Kind, rule: TextRule? = nil, pieces: [[CGPoint]], evidence: String = "", tolerant: Bool = false,
-         textHeight: CGFloat? = nil, drawnByHand: Bool = false) {
+         textHeight: CGFloat? = nil, drawnByHand: Bool = false,
+         confidence: Confidence = .high, source: DetectionSource = .visionRule) {
         self.kind = kind
         self.rule = rule
         self.quad = pieces.first ?? []
@@ -75,6 +95,8 @@ struct Finding: Equatable, Sendable {
         self.tolerant = tolerant
         self.textHeight = textHeight
         self.drawnByHand = drawnByHand
+        self.confidence = confidence
+        self.source = source
         self.box = Geometry.bounds(of: pieces.flatMap { $0 })
     }
 }
@@ -92,20 +114,40 @@ enum Geometry {
     }
 }
 
+/// Word/token sub-box from Vision for precise substring coordinate mapping.
+struct TextSegment: Equatable, Sendable {
+    let start: Int
+    let end: Int
+    let quad: [CGPoint]
+}
+
 /// One line of text as the recognizer read it, whether or not a rule matched.
 struct TextLine: Equatable, Sendable {
     /// The line's box, padded a little.
     let quad: [CGPoint]
+    /// Unpadded raw Vision quad for accurate substring slicing.
+    let rawQuad: [CGPoint]
     let text: String
+    /// Optional language-corrected reading for low-confidence lines (used for semantic PII only).
+    let correctedText: String?
+    /// Sub-word boxes captured from Vision when available, in upright pixels.
+    let segments: [TextSegment]
     /// The height of the box Vision gave, before the padding, in pixels of the picture: what the
     /// mosaic's cells are sized by once the line is covered (`Finding.textHeight`).
     let lineHeight: CGFloat?
 
-    init(quad: [CGPoint], text: String, lineHeight: CGFloat? = nil) {
+    init(quad: [CGPoint], text: String, lineHeight: CGFloat? = nil,
+         rawQuad: [CGPoint]? = nil, correctedText: String? = nil, segments: [TextSegment] = []) {
         self.quad = quad
+        self.rawQuad = rawQuad ?? quad
         self.text = text
+        self.correctedText = correctedText
+        self.segments = segments
         self.lineHeight = lineHeight
     }
+
+    /// Best text representation for semantic/NLP analysis (corrected if available).
+    var semanticText: String { correctedText ?? text }
 }
 
 struct RecognitionResult: Equatable, Sendable {
@@ -122,9 +164,18 @@ struct RecognitionResult: Equatable, Sendable {
         RecognitionResult(
             size: CGSize(width: size.width * scale.width, height: size.height * scale.height),
             findings: findings.map { $0.scaled(by: scale) },
-            textLines: textLines.map {
-                TextLine(quad: $0.quad.map { CGPoint(x: $0.x * scale.width, y: $0.y * scale.height) }, text: $0.text,
-                         lineHeight: $0.lineHeight.map { $0 * scale.height })
+            textLines: textLines.map { line in
+                TextLine(
+                    quad: line.quad.map { CGPoint(x: $0.x * scale.width, y: $0.y * scale.height) },
+                    text: line.text,
+                    lineHeight: line.lineHeight.map { $0 * scale.height },
+                    rawQuad: line.rawQuad.map { CGPoint(x: $0.x * scale.width, y: $0.y * scale.height) },
+                    correctedText: line.correctedText,
+                    segments: line.segments.map { seg in
+                        TextSegment(start: seg.start, end: seg.end,
+                                    quad: seg.quad.map { CGPoint(x: $0.x * scale.width, y: $0.y * scale.height) })
+                    }
+                )
             })
     }
 }
@@ -140,6 +191,16 @@ struct Recognizer: Sendable {
         var mergeGapEm: CGFloat = BlockMerger.defaultGapEm
         /// The second look for faces, on pictures where the first look found one. nil turns it off.
         var smallFacePass: SmallFacePass? = SmallFacePass()
+        /// Automatically tile tall/wide long screenshots (>2.2 aspect ratio) instead of shrinking them.
+        var enableLongImageTiling: Bool = true
+        /// Also trigger small-face crop scan on photo-like images even when first pass finds 0 faces.
+        var enableZeroFaceSecondPass: Bool = false
+        /// Run selective language correction on low-confidence non-numeric text lines for better semantic PII.
+        var enableSelectiveCorrection: Bool = false
+        /// On-device OCR engine mode (Apple Vision only vs Vision + PP-OCRv4 Mobile hybrid).
+        var ocrEngineMode: OCREngineMode = .visionOnly
+        /// Optional directory holding user-imported offline PP-OCR models.
+        var paddleOCROfflineDirectory: URL? = nil
     }
 
     /// Faces in a crowd can be a few dozen pixels wide, too small to be seen in a picture looked
@@ -179,6 +240,15 @@ struct Recognizer: Sendable {
     ///   upright picture's pixels.
     func recognize(_ image: CGImage, orientation: CGImagePropertyOrientation = .up) async throws -> RecognitionResult {
         let upright = image.oriented(orientation)
+        let uprightSize = CGSize(width: upright.width, height: upright.height)
+        let shortSide = min(uprightSize.width, uprightSize.height)
+        let longSide = max(uprightSize.width, uprightSize.height)
+        let aspect = longSide / max(shortSide, 1)
+
+        if options.enableLongImageTiling, aspect > 2.2, longSide > 2200 {
+            return try await recognizeTiled(upright, languages: options.languages)
+        }
+
         let working = upright.scaledDown(maxLongSide: options.maxLongSide)
         let scale = CGSize(width: CGFloat(upright.width) / CGFloat(working.width),
                            height: CGFloat(upright.height) / CGFloat(working.height))
@@ -186,13 +256,32 @@ struct Recognizer: Sendable {
 
         let handler = ImageRequestHandler(working, orientation: .up)
         let (text, initialFaces, codes) = try await handler.perform(
-            Self.textRequest(languages: options.languages),
+            Self.textRequest(languages: options.languages, usesLanguageCorrection: false),
             Self.faceRequest(),
             DetectBarcodesRequest()
         )
+
         var faces = initialFaces
-        if let pass = options.smallFacePass, !faces.isEmpty {
-            faces += try await Self.smallFaces(in: working, pass: pass, known: faces.map(\.boundingBox))
+        if let pass = options.smallFacePass {
+            let shouldRunZeroFacePass = faces.isEmpty && options.enableZeroFaceSecondPass &&
+                Self.looksPhotoLike(textObservations: text, imageSize: workingSize)
+            if !faces.isEmpty || shouldRunZeroFacePass {
+                faces += try await Self.smallFaces(in: working, pass: pass, known: faces.map(\.boundingBox))
+            }
+        }
+
+        var observedLines = text.map { Self.makeObservedLine($0, in: workingSize) }
+        if Self.shouldRunPaddleOCR(mode: options.ocrEngineMode, lines: observedLines, imageSize: workingSize) {
+            let ppRegions = await PaddleOCRCoreMLEngine.shared.recognize(in: working, offlineDirectory: options.paddleOCROfflineDirectory)
+            if !ppRegions.isEmpty {
+                let ppLines = ppRegions.map {
+                    ObservedLine(quad: $0.quad, transcript: $0.text, confidence: $0.confidence, correctedText: nil, segments: $0.segments)
+                }
+                observedLines = Self.deduplicateLines(observedLines + ppLines)
+            }
+        }
+        if options.enableSelectiveCorrection {
+            observedLines = await Self.applySelectiveCorrection(to: observedLines, on: working, languages: options.languages)
         }
 
         var findings: [Finding] = []
@@ -203,18 +292,300 @@ struct Recognizer: Sendable {
         for code in codes {
             findings.append(Self.codeFinding(code, in: workingSize, scale: scale))
         }
-        findings.append(contentsOf: Self.textFindings(text, in: workingSize, scale: scale, readOn: working))
+        findings.append(contentsOf: Self.textFindings(observedLines, scale: scale, readOn: working))
         findings = BlockMerger.merge(findings, options: .init(maxGapEm: options.mergeGapEm))
-        let lines = text.map { line in
-            let corners = [line.topLeft, line.topRight, line.bottomRight, line.bottomLeft]
-                .map { $0.toImageCoordinates(workingSize, origin: .upperLeft) }
-            let bounds = Geometry.bounds(of: corners)
-            let p = Self.textPadding(for: nil, lineHeight: bounds.height)
-            let grown = Self.padded(corners, top: p.top, bottom: p.bottom, side: p.side)
-            return TextLine(quad: grown.map { Self.scaled($0, scale) },
-                            text: line.transcript, lineHeight: bounds.height * scale.height)
+        let lines = Self.buildTextLines(from: observedLines, scale: scale)
+        return RecognitionResult(size: uprightSize, findings: findings, textLines: lines)
+    }
+
+    // MARK: - Tiled long-screenshot recognition
+
+    private struct ObservedCode {
+        let corners: [CGPoint]
+        let payload: String
+    }
+
+    private struct ObservedLine {
+        let quad: [CGPoint]
+        let transcript: String
+        let confidence: Float
+        let correctedText: String?
+        let segments: [TextSegment]
+    }
+
+    private func recognizeTiled(_ upright: CGImage, languages: [String]) async throws -> RecognitionResult {
+        let fullW = CGFloat(upright.width)
+        let fullH = CGFloat(upright.height)
+        let isVertical = fullH >= fullW
+        let shortSide = min(fullW, fullH)
+        // Preserve readable short-side resolution up to 1440px, then run tiled OCR along the long axis.
+        let workingScale = min(1.0, 1440.0 / max(shortSide, 1))
+        let working: CGImage
+        if workingScale < 0.999,
+           let resized = upright.resized(to: CGSize(width: fullW * workingScale, height: fullH * workingScale)) {
+            working = resized
+        } else {
+            working = upright
         }
-        return RecognitionResult(size: CGSize(width: upright.width, height: upright.height), findings: findings, textLines: lines)
+        let w = CGFloat(working.width), h = CGFloat(working.height)
+        let scaleBack = CGSize(width: fullW / w, height: fullH / h)
+
+        let tileLen: CGFloat = 1800
+        let overlap: CGFloat = 300
+        let step = tileLen - overlap
+        let longAxis = isVertical ? h : w
+        var starts: [CGFloat] = [0]
+        var cursor: CGFloat = step
+        while cursor + tileLen < longAxis {
+            starts.append(cursor)
+            cursor += step
+        }
+        if longAxis > tileLen, let last = starts.last, last + tileLen < longAxis {
+            starts.append(max(0, longAxis - tileLen))
+        }
+        // Cap tile count to keep latency bounded on extreme panoramic images.
+        let tileRects: [CGRect] = starts.prefix(10).map { offset in
+            if isVertical {
+                let sliceH = min(tileLen, h - offset)
+                return CGRect(x: 0, y: offset, width: w, height: sliceH)
+            } else {
+                let sliceW = min(tileLen, w - offset)
+                return CGRect(x: offset, y: 0, width: sliceW, height: h)
+            }
+        }
+
+        var allLines: [ObservedLine] = []
+        var allCodes: [ObservedCode] = []
+        var allFaces: [FaceObservation] = []
+
+        for rect in tileRects {
+            guard let tileImg = working.cropping(to: rect) else { continue }
+            let tileSize = CGSize(width: tileImg.width, height: tileImg.height)
+            let handler = ImageRequestHandler(tileImg, orientation: .up)
+            let (text, faces, codes) = try await handler.perform(
+                Self.textRequest(languages: languages, usesLanguageCorrection: false),
+                Self.faceRequest(),
+                DetectBarcodesRequest()
+            )
+            for obs in text {
+                let mapped = Self.makeObservedLine(obs, in: tileSize, offset: rect.origin)
+                allLines.append(mapped)
+            }
+            for code in codes {
+                let corners = [code.topLeft, code.topRight, code.bottomRight, code.bottomLeft]
+                    .map { $0.toImageCoordinates(tileSize, origin: .upperLeft) }
+                    .map { CGPoint(x: $0.x + rect.minX, y: $0.y + rect.minY) }
+                allCodes.append(ObservedCode(corners: corners, payload: code.payloadString ?? ""))
+            }
+            for face in faces {
+                let r = face.boundingBox.cgRect
+                let gx = (rect.minX + r.minX * rect.width) / w
+                let gy = ((h - rect.maxY) + r.minY * rect.height) / h
+                let gw = r.width * rect.width / w
+                let gh = r.height * rect.height / h
+                allFaces.append(FaceObservation(boundingBox: NormalizedRect(x: gx, y: gy, width: gw, height: gh)))
+            }
+        }
+
+        let dedupedLines = Self.deduplicateLines(allLines)
+        let dedupedCodes = Self.deduplicateCodes(allCodes)
+        let dedupedFaces = Self.deduplicateFaces(allFaces)
+
+        var findings: [Finding] = []
+        let workingSize = CGSize(width: w, height: h)
+        for face in dedupedFaces {
+            findings.append(Self.faceFinding(face, in: workingSize, scale: scaleBack))
+        }
+        for code in dedupedCodes {
+            let bounds = Geometry.bounds(of: code.corners)
+            let pad = max(bounds.width, bounds.height) * 0.06 + 2
+            findings.append(Finding(kind: .code,
+                                    quad: Self.padded(code.corners, by: pad).map { Self.scaled($0, scaleBack) },
+                                    evidence: code.payload))
+        }
+        findings.append(contentsOf: Self.textFindings(dedupedLines, scale: scaleBack, readOn: working))
+        findings = BlockMerger.merge(findings, options: .init(maxGapEm: options.mergeGapEm))
+        let textLines = Self.buildTextLines(from: dedupedLines, scale: scaleBack)
+        return RecognitionResult(size: CGSize(width: upright.width, height: upright.height),
+                                 findings: findings,
+                                 textLines: textLines)
+    }
+
+    private static func shouldRunPaddleOCR(mode: OCREngineMode, lines: [ObservedLine], imageSize: CGSize) -> Bool {
+        switch mode {
+        case .visionOnly:
+            return false
+        case .hybridAlways:
+            return true
+        case .hybridSmart:
+            if lines.isEmpty { return true }
+            let shortSide = min(imageSize.width, imageSize.height)
+            if shortSide > 0 && shortSide <= 900 { return true }
+            let avgConf = lines.reduce(Float(0)) { $0 + $1.confidence } / Float(lines.count)
+            return avgConf < 0.80 || lines.contains { $0.confidence < 0.65 }
+        }
+    }
+
+    private static func looksPhotoLike(textObservations: [RecognizedTextObservation], imageSize: CGSize) -> Bool {
+        let longSide = max(imageSize.width, imageSize.height)
+        guard longSide >= 1200, imageSize.width > 0, imageSize.height > 0 else { return false }
+        let totalArea = imageSize.width * imageSize.height
+        let textArea = textObservations.reduce(CGFloat(0)) { sum, obs in
+            let r = obs.boundingBox.cgRect
+            return sum + r.width * r.height * totalArea
+        }
+        return (textArea / totalArea) < 0.12
+    }
+
+    private static func makeObservedLine(_ line: RecognizedTextObservation, in size: CGSize, offset: CGPoint = .zero) -> ObservedLine {
+        let quad = [line.topLeft, line.topRight, line.bottomRight, line.bottomLeft]
+            .map { $0.toImageCoordinates(size, origin: .upperLeft) }
+            .map { CGPoint(x: $0.x + offset.x, y: $0.y + offset.y) }
+        let candidate = line.topCandidates(1).first
+        let transcript = line.transcript
+        let confidence = candidate?.confidence ?? 1.0
+        var segments: [TextSegment] = []
+        if let candidate {
+            let nfkc = candidate.string.precomposedStringWithCompatibilityMapping
+            if nfkc.unicodeScalars.count == candidate.string.unicodeScalars.count {
+                segments = Self.extractSegments(from: candidate, size: size, offset: offset)
+            }
+        }
+        return ObservedLine(quad: quad, transcript: transcript, confidence: confidence, correctedText: nil, segments: segments)
+    }
+
+    private static func extractSegments(from candidate: RecognizedText, size: CGSize, offset: CGPoint) -> [TextSegment] {
+        let str = candidate.string
+        let scalars = Array(str.unicodeScalars)
+        guard !scalars.isEmpty else { return [] }
+        // Split into compact token runs (word/CJK runs) so substring mapping has word-level Vision boxes.
+        var out: [TextSegment] = []
+        var i = 0
+        while i < scalars.count {
+            if scalars[i].properties.isWhitespace { i += 1; continue }
+            var j = i + 1
+            let isASCII = scalars[i].isASCII
+            if isASCII {
+                while j < scalars.count, !scalars[j].properties.isWhitespace, scalars[j].isASCII { j += 1 }
+            }
+            let from = str.unicodeScalars.index(str.startIndex, offsetBy: i)
+            let to = str.unicodeScalars.index(str.startIndex, offsetBy: j)
+            if let box = candidate.boundingBox(for: from..<to) {
+                let q = [box.topLeft, box.topRight, box.bottomRight, box.bottomLeft]
+                    .map { $0.toImageCoordinates(size, origin: .upperLeft) }
+                    .map { CGPoint(x: $0.x + offset.x, y: $0.y + offset.y) }
+                out.append(TextSegment(start: i, end: j, quad: q))
+            }
+            i = j
+        }
+        return out
+    }
+
+    private static func applySelectiveCorrection(to lines: [ObservedLine], on working: CGImage, languages: [String]) async -> [ObservedLine] {
+        var result = lines
+        var correctedCount = 0
+        let request = Self.textRequest(languages: languages, usesLanguageCorrection: true)
+        for index in lines.indices where correctedCount < 12 {
+            let line = lines[index]
+            guard line.confidence < 0.72 else { continue }
+            let trimmed = line.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard trimmed.count >= 2, trimmed.unicodeScalars.contains(where: { !$0.isASCII || ($0.value >= 65 && $0.value <= 90) || ($0.value >= 97 && $0.value <= 122) }) else { continue }
+            let box = Geometry.bounds(of: line.quad).insetBy(dx: -8, dy: -8).intersection(CGRect(x: 0, y: 0, width: working.width, height: working.height))
+            guard box.width >= 16, box.height >= 8, let crop = working.cropping(to: box) else { continue }
+            let scaleFactor: CGFloat = box.height < 40 ? 2.0 : 1.0
+            let input = scaleFactor > 1 ? (crop.resized(to: CGSize(width: box.width * scaleFactor, height: box.height * scaleFactor)) ?? crop) : crop
+            if let obs = try? await request.perform(on: input, orientation: .up),
+               let best = obs.max(by: { $0.transcript.count < $1.transcript.count })?.transcript,
+               !best.isEmpty, best != line.transcript {
+                result[index] = ObservedLine(quad: line.quad, transcript: line.transcript, confidence: line.confidence,
+                                             correctedText: best, segments: line.segments)
+            }
+            correctedCount += 1
+        }
+        return result
+    }
+
+    private static func deduplicateLines(_ lines: [ObservedLine]) -> [ObservedLine] {
+        var kept: [ObservedLine] = []
+        for candidate in lines {
+            let cBox = Geometry.bounds(of: candidate.quad)
+            let dupIndex = kept.firstIndex { existing in
+                let eBox = Geometry.bounds(of: existing.quad)
+                let inter = cBox.intersection(eBox)
+                guard !inter.isNull else { return false }
+                let minArea = max(min(cBox.width * cBox.height, eBox.width * eBox.height), 1)
+                let overlap = (inter.width * inter.height) / minArea
+                guard overlap >= 0.45 else { return false }
+                let a = existing.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+                let b = candidate.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+                return a == b || a.contains(b) || b.contains(a) || abs(cBox.midY - eBox.midY) <= min(cBox.height, eBox.height) * 0.4
+            }
+            if let idx = dupIndex {
+                // Keep whichever observation read a fuller/more confident transcript.
+                if candidate.transcript.count > kept[idx].transcript.count ||
+                    (candidate.transcript.count == kept[idx].transcript.count && candidate.confidence > kept[idx].confidence) {
+                    kept[idx] = candidate
+                }
+            } else {
+                kept.append(candidate)
+            }
+        }
+        return kept.sorted {
+            let ba = Geometry.bounds(of: $0.quad), bb = Geometry.bounds(of: $1.quad)
+            if abs(ba.minY - bb.minY) > min(ba.height, bb.height) * 0.4 { return ba.minY < bb.minY }
+            return ba.minX < bb.minX
+        }
+    }
+
+    private static func deduplicateCodes(_ codes: [ObservedCode]) -> [ObservedCode] {
+        var kept: [ObservedCode] = []
+        for c in codes {
+            let cBox = Geometry.bounds(of: c.corners)
+            let exists = kept.contains { k in
+                let kBox = Geometry.bounds(of: k.corners)
+                let inter = cBox.intersection(kBox)
+                guard !inter.isNull else { return false }
+                let minArea = max(min(cBox.width * cBox.height, kBox.width * kBox.height), 1)
+                return (inter.width * inter.height) / minArea >= 0.4
+            }
+            if !exists { kept.append(c) }
+        }
+        return kept
+    }
+
+    private static func deduplicateFaces(_ faces: [FaceObservation]) -> [FaceObservation] {
+        var kept: [FaceObservation] = []
+        for f in faces {
+            let fb = f.boundingBox.cgRect
+            let exists = kept.contains { k in
+                let kb = k.boundingBox.cgRect
+                let inter = fb.intersection(kb)
+                guard !inter.isNull else { return false }
+                let minArea = max(min(fb.width * fb.height, kb.width * kb.height), 1)
+                return (inter.width * inter.height) / minArea >= 0.3
+            }
+            if !exists { kept.append(f) }
+        }
+        return kept
+    }
+
+    private static func buildTextLines(from observed: [ObservedLine], scale: CGSize) -> [TextLine] {
+        observed.map { line in
+            let bounds = Geometry.bounds(of: line.quad)
+            let p = Self.textPadding(for: nil, lineHeight: bounds.height)
+            let grown = Self.padded(line.quad, top: p.top, bottom: p.bottom, side: p.side)
+            let scaledSegments = line.segments.map { seg in
+                TextSegment(start: seg.start, end: seg.end, quad: seg.quad.map { Self.scaled($0, scale) })
+            }
+            return TextLine(
+                quad: grown.map { Self.scaled($0, scale) },
+                text: line.transcript,
+                lineHeight: bounds.height * scale.height,
+                rawQuad: line.quad.map { Self.scaled($0, scale) },
+                correctedText: line.correctedText,
+                segments: scaledSegments
+            )
+        }
     }
 
     // MARK: - Vision requests
@@ -228,11 +599,11 @@ struct Recognizer: Sendable {
         return DetectFaceRectanglesRequest()
     }
 
-    private static func textRequest(languages: [String]) -> RecognizeTextRequest {
+    private static func textRequest(languages: [String], usesLanguageCorrection: Bool = false) -> RecognizeTextRequest {
         var request = RecognizeTextRequest()
         request.recognitionLevel = .accurate
         // Correction would tidy stray characters into words, which hides order numbers and IDs.
-        request.usesLanguageCorrection = false
+        request.usesLanguageCorrection = usesLanguageCorrection
         let supported = Set(request.supportedRecognitionLanguages)
         request.recognitionLanguages = languages
             .map { Locale.Language(identifier: $0) }
@@ -494,9 +865,9 @@ struct Recognizer: Sendable {
                        evidence: code.payloadString ?? "")
     }
 
-    private static func textFindings(_ lines: [RecognizedTextObservation], in size: CGSize, scale: CGSize,
+    private static func textFindings(_ lines: [ObservedLine], scale: CGSize,
                                     readOn picture: CGImage) -> [Finding] {
-        let read = lines.map { Self.readLine($0, in: size) }
+        let read = lines.map { Self.readLine($0) }
         // Where the ink of a line ends under a piece's columns, read off the picture the lines were read on.
         let inkBottom: (CGRect) -> CGFloat? = { Ink.bottom(in: $0, of: picture) }
         // Which columns under a piece's box hold ink, for the side margins to stop at the ink beside it.
@@ -697,36 +1068,101 @@ struct Recognizer: Sendable {
         func text(to end: Int) -> String { String(text.unicodeScalars.prefix(end)) }
     }
 
-    private static func readLine(_ line: RecognizedTextObservation, in size: CGSize) -> ReadLine {
-        let quad = [line.topLeft, line.topRight, line.bottomRight, line.bottomLeft]
-            .map { $0.toImageCoordinates(size, origin: .upperLeft) }
+    private static func readLine(_ line: ObservedLine) -> ReadLine {
+        let quad = line.quad
         // A rule usually matches part of a line; where it sits comes from Vision when it says,
         // and is estimated from the characters before it when it does not.
         let (text, dropped) = TextRuleMatcher.reading(of: line.transcript)
         let scalars = Array(text.unicodeScalars)
         let original = Array(line.transcript.precomposedStringWithCompatibilityMapping.unicodeScalars)
         let widths: [CGFloat] = original.map { $0.isASCII ? 0.6 : 1.0 }
-        let candidate = line.topCandidates(1).first
-        let placed = candidate.flatMap { $0.string.unicodeScalars.count == original.count ? Placement(candidate: $0, size: size) : nil }
+        let placed = !line.segments.isEmpty ? Placement(segments: line.segments) : nil
         return ReadLine(quad: quad, box: Geometry.bounds(of: quad), text: text, scalars: scalars, dropped: dropped, widths: widths,
                         total: widths.reduce(0, +),
                         matches: TextRuleMatcher.matches(in: text).sorted { $0.start < $1.start },
                         placed: placed)
     }
 
+    /// Computes a tight, neighbor-cleared and ink-trimmed quad for a substring scalar range inside `line`.
+    /// Expects `range` in NFKC scalar coordinates of `line.text` (or `TextRuleMatcher.reading(of: line.text).text`).
+    static func substringQuad(for range: Range<Int>, in line: TextLine, rule: TextRule?,
+                              allLines: [TextLine], image: CGImage? = nil) -> [CGPoint] {
+        let (readingText, dropped) = TextRuleMatcher.reading(of: line.text)
+        let scalars = Array(readingText.unicodeScalars)
+        guard !scalars.isEmpty else { return line.quad }
+        let clampedStart = min(max(0, range.lowerBound), scalars.count - 1)
+        let clampedEnd = min(max(clampedStart + 1, range.upperBound), scalars.count)
+        let clamped = clampedStart..<clampedEnd
+
+        // Fast path: whole-line coverage returns the line's already-padded quad.
+        if clamped.lowerBound == 0 && clamped.upperBound == scalars.count {
+            return line.quad
+        }
+
+        let original = Array(line.text.precomposedStringWithCompatibilityMapping.unicodeScalars)
+        let widths: [CGFloat] = original.map { $0.isASCII ? 0.6 : 1.0 }
+        let total = widths.reduce(0, +)
+        func originalIndex(_ index: Int) -> Int {
+            var at = index
+            for d in dropped where d <= at { at += 1 }
+            return at
+        }
+        let from = originalIndex(clamped.lowerBound)
+        let to = originalIndex(clamped.upperBound)
+        let e0 = total > 0 ? widths[..<min(max(from, 0), widths.count)].reduce(0, +) / total : 0
+        let e1 = total > 0 ? widths[..<min(max(to, 0), widths.count)].reduce(0, +) / total : 1
+
+        let baseQuad = line.rawQuad.count == 4 ? line.rawQuad : line.quad
+        let a = baseQuad[0], b = baseQuad[1]
+        let ux = b.x - a.x, uy = b.y - a.y
+        let squared = ux * ux + uy * uy
+        var own = Self.slice(baseQuad, from: e0, to: e1)
+        if !line.segments.isEmpty, squared > 0, let corners = Placement(segments: line.segments).corners(from: from, to: to) {
+            func along(_ p: CGPoint, _ q: CGPoint) -> CGFloat { ((p.x + q.x) / 2 - a.x) * ux + ((p.y + q.y) / 2 - a.y) * uy }
+            let v0 = along(corners[0], corners[3]) / squared
+            let v1 = along(corners[1], corners[2]) / squared
+            if v1 > v0, v1 - v0 >= 0.33 * max(e1 - e0, 0.01) {
+                own = Self.slice(baseQuad, from: min(max(v0, 0), 1), to: min(max(v1, 0), 1))
+            }
+        }
+
+        let lineHeight = line.lineHeight ?? Geometry.bounds(of: baseQuad).height
+        let p = Self.textPadding(for: rule, lineHeight: lineHeight)
+        let padded = Self.padded(own, top: p.top, bottom: p.bottom, side: p.side)
+
+        let rawBoxes = allLines.map { Geometry.bounds(of: $0.rawQuad.count == 4 ? $0.rawQuad : $0.quad) }
+        let ownLineBox = Geometry.bounds(of: baseQuad)
+        let glyphs = String(String.UnicodeScalarView(scalars[clamped]))
+        let inkBottom: ((CGRect) -> CGFloat?)? = image.map { pic in { Ink.bottom(in: $0, of: pic) } }
+        let inkColumns: ((CGRect) -> (origin: CGFloat, ink: [Bool])?)? = image.map { pic in { Ink.columns(in: $0, of: pic) } }
+
+        let clearedBox = Self.clearOfNeighbours(Geometry.bounds(of: padded), own: ownLineBox, glyphs: glyphs, lines: rawBoxes, inkBottom: inkBottom)
+        let neighborAdjusted = padded.map { CGPoint(x: $0.x, y: min(max($0.y, clearedBox.minY), clearedBox.maxY)) }
+        let beside = scalars.indices.contains { !clamped.contains($0) && !scalars[$0].properties.isWhitespace }
+        return Self.clearOfInk(neighborAdjusted, range: own, beside: beside, line: ownLineBox, inkColumns: inkColumns)
+    }
+
     /// What Vision read of a line, asked where a stretch of its characters stands. Its answer is
     /// in working pixels, corners top left, top right, bottom right, bottom left.
     private struct Placement {
-        let candidate: RecognizedText
-        let size: CGSize
+        let segments: [TextSegment]
 
         func corners(from start: Int, to end: Int) -> [CGPoint]? {
-            let text = candidate.string
-            guard end > start, end <= text.unicodeScalars.count else { return nil }
-            let from = text.unicodeScalars.index(text.startIndex, offsetBy: start)
-            let to = text.unicodeScalars.index(text.startIndex, offsetBy: end)
-            guard let box = candidate.boundingBox(for: from..<to) else { return nil }
-            return [box.topLeft, box.topRight, box.bottomRight, box.bottomLeft].map { $0.toImageCoordinates(size, origin: .upperLeft) }
+            guard end > start else { return nil }
+            let hit = segments.filter { $0.end > start && $0.start < end }
+            guard !hit.isEmpty else { return nil }
+            let coveredStart = hit.map(\.start).min() ?? start
+            let coveredEnd = hit.map(\.end).max() ?? end
+            let targetLen = max(end - start, 1)
+            let coveredLen = max(coveredEnd - coveredStart, 1)
+            // Only snap to segment boxes when they tightly bound the requested substring;
+            // if a huge merged token dwarfs the target, let width-proportional slicing handle it.
+            guard coveredLen <= targetLen + 3 || Double(targetLen) / Double(coveredLen) >= 0.72 else {
+                return nil
+            }
+            let union = Geometry.bounds(of: hit.flatMap(\.quad))
+            guard !union.isNull, union.width > 0, union.height > 0 else { return nil }
+            return Recognizer.quad(of: union)
         }
     }
 
@@ -769,13 +1205,13 @@ struct Recognizer: Sendable {
     private static func continuation(_ line: ReadLine, of anchor: RuleMatch) -> (end: Int, rule: TextRule?)? {
         let end: Int
         switch anchor.rule {
-        case .phone, .idNumber, .bankCard, .ipv4, .reference:
+        case .phone, .idNumber, .bankCard, .ipv4, .reference, .landline, .intlPhone:
             guard let n = Self.leadingNumber(in: line, like: anchor.text) else { return nil }
             end = n
         case .email, .url:
             guard let n = Self.leadingAddress(in: line.scalars) else { return nil }
             end = n
-        case .plate:
+        case .plate, .passport, .secret, .creditCode, .personName, .address, .organization, .accountHandle, .financial, .otp, .customWord:
             return nil
         }
         // Sixteen digits and two more make eighteen: an ID cut in two, not a card. Seventeen digits

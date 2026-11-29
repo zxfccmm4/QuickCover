@@ -7,3 +7,8 @@ LocalSigning.xcconfig
 # Python bytecode
 __pycache__/
 *.pyc
+
+# Local CoreML model conversion toolchain & large offline output artifacts
+tools/models/.venv/
+tools/models/cache/
+tools/models/output/

@@ -26,6 +26,7 @@ struct PickerScreen: View {
     @State private var openingAssetID: String?
     @State private var isOpeningExternal = false
     @State private var selectionFeedbackCount = 0
+    @State private var showsSettings = false
 
     private var gridColumns: [GridItem] {
         let count = sizeClass == .regular ? 5 : 3
@@ -68,6 +69,20 @@ struct PickerScreen: View {
         .navigationTitle("library.title")
         .navigationSubtitle(activeCountText)
         .navigationBarTitleDisplayMode(.large)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    showsSettings = true
+                } label: {
+                    Image(systemName: "gearshape")
+                }
+                .accessibilityLabel("settings.buttonLabel")
+            }
+        }
+        .navigationDestination(isPresented: $showsSettings) {
+            PrivacyDictionarySheet(embeddedInNavigation: true)
+                .toolbar(.hidden, for: .tabBar)
+        }
         .safeAreaInset(edge: .top, spacing: 0) {
             if store.canBrowseGrid {
                 topFilterHeaderBar

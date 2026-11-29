@@ -11,6 +11,19 @@ enum TextRule: String, CaseIterable, Sendable, Codable {
     case ipv4
     case reference = "ref"
     case plate
+    // Extended privacy & semantic rules (Milestone 1)
+    case landline
+    case intlPhone
+    case passport
+    case secret
+    case creditCode
+    case personName
+    case address
+    case organization
+    case accountHandle
+    case financial
+    case otp
+    case customWord
 
     /// Whether the rule matches digits through and through (an ID number's X aside): a phone, an ID
     /// number, a card, an address of the IP kind. A word glued to such a value is not part of it
@@ -20,6 +33,51 @@ enum TextRule: String, CaseIterable, Sendable, Codable {
         case .phone, .idNumber, .bankCard, .ipv4: true
         default: false
         }
+    }
+}
+
+/// Deterministic checksum & format validators used for confidence scoring and semantic disambiguation.
+enum TextRuleValidator {
+    private static let validProvincePrefixes: Set<String> = [
+        "11", "12", "13", "14", "15", "21", "22", "23", "31", "32", "33", "34", "35", "36", "37",
+        "41", "42", "43", "44", "45", "46", "50", "51", "52", "53", "54", "61", "62", "63", "64", "65",
+        "71", "81", "82"
+    ]
+    private static let idWeights = [7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2]
+    private static let idChecksumChars: [Character] = ["1", "0", "X", "9", "8", "7", "6", "5", "4", "3", "2"]
+
+    /// Validates a Mainland 18-digit Resident ID card number against GB 11643-1999 checksum, province prefix, and birth year.
+    static func isValidChineseID(_ raw: String) -> Bool {
+        let cleaned = raw.uppercased().filter { $0.isNumber || $0 == "X" }
+        guard cleaned.count == 18 else { return false }
+        let chars = Array(cleaned)
+        guard chars.prefix(17).allSatisfy(\.isNumber) else { return false }
+        let prefix = String(chars.prefix(2))
+        guard validProvincePrefixes.contains(prefix) else { return false }
+        if let year = Int(String(chars[6..<10])), !(1900...2030).contains(year) { return false }
+        if let month = Int(String(chars[10..<12])), !(1...12).contains(month) { return false }
+        if let day = Int(String(chars[12..<14])), !(1...31).contains(day) { return false }
+        var sum = 0
+        for i in 0..<17 {
+            sum += (Int(String(chars[i])) ?? 0) * idWeights[i]
+        }
+        return chars[17] == idChecksumChars[sum % 11]
+    }
+
+    /// Validates a 16-19 digit bank card number using the Luhn checksum algorithm.
+    static func passesLuhn(_ raw: String) -> Bool {
+        let digits = raw.compactMap(\.wholeNumberValue)
+        guard (16...19).contains(digits.count) else { return false }
+        var sum = 0
+        for (idx, d) in digits.reversed().enumerated() {
+            if idx % 2 == 1 {
+                let doubled = d * 2
+                sum += doubled > 9 ? doubled - 9 : doubled
+            } else {
+                sum += d
+            }
+        }
+        return sum % 10 == 0
     }
 }
 
@@ -259,6 +317,12 @@ enum TextRuleMatcher {
         scan(urlPattern, v.folded, rule: .url, map: identity, tolerant: false)
         scan(ipv4Pattern, v.folded, rule: .ipv4, map: identity, tolerant: false)
         scan(referencePattern, v.folded, rule: .reference, map: identity, tolerant: false)
+        // Extended deterministic rules placed after original rules so existing baseline rule tags remain intact.
+        for pattern in secretPatterns {
+            scan(pattern, v.normalized, rule: .secret, map: nil, tolerant: false)
+        }
+        scan(landlinePattern, v.folded, rule: .landline, map: identity, tolerant: false)
+        scan(intlPhonePattern, v.folded, rule: .intlPhone, map: identity, tolerant: false)
         scan(phonePattern, v.tolerant, rule: .phone, map: v.digitsMap, tolerant: true)
         scan(idPattern, v.tolerant, rule: .idNumber, map: v.digitsMap, tolerant: true)
         scan(bankPattern, v.tolerant, rule: .bankCard, map: v.digitsMap, tolerant: true)
@@ -278,13 +342,25 @@ enum TextRuleMatcher {
             candidates.append(Candidate(rule: .plate, start: start, end: end, tolerant: false))
         }
 
-        // Rule order breaks ties; then, of two readings of one rule from one place, the one that
-        // matches as read comes before the one that matches only by taking a letter for a digit:
-        // "5510 3927on" is a card to its digits, not a digit longer by an o. Then the longer one.
-        // Overlaps are dropped, so each character is claimed once.
-        let order = Dictionary(uniqueKeysWithValues: TextRule.allCases.enumerated().map { ($1, $0) })
+        // Rule order breaks ties; high-specificity extended rules (.secret, .intlPhone, .landline)
+        // take precedence over generic fallbacks (.reference, .phone, .email) so API keys, DB URIs,
+        // and +1/+44 international numbers aren't misclassified, while preserving original 8-rule order.
+        let precedence: [TextRule: Int] = [
+            .secret: 0,
+            .intlPhone: 1,
+            .landline: 2,
+            .phone: 3,
+            .idNumber: 4,
+            .bankCard: 5,
+            .email: 6,
+            .url: 7,
+            .ipv4: 8,
+            .reference: 9,
+            .plate: 10,
+        ]
         candidates.sort { lhs, rhs in
-            let l = order[lhs.rule]!, r = order[rhs.rule]!
+            let l = precedence[lhs.rule] ?? (100 + (order[lhs.rule] ?? 0))
+            let r = precedence[rhs.rule] ?? (100 + (order[rhs.rule] ?? 0))
             if l != r { return l < r }
             if lhs.start != rhs.start { return lhs.start < rhs.start }
             if lhs.tolerant != rhs.tolerant { return !lhs.tolerant }
@@ -292,6 +368,19 @@ enum TextRuleMatcher {
         }
         var kept: [Candidate] = []
         for c in candidates where kept.allSatisfy({ k in c.end <= k.start || k.end <= c.start }) {
+            // Ensure international phone matches carry 8-15 digits, never start with +86, and don't swallow bare-plus Mainland mobiles.
+            if c.rule == .intlPhone {
+                let slice = Array(v.scalars[c.start..<c.end])
+                let digits = slice.filter(isDigit)
+                guard (8...15).contains(digits.count) else { continue }
+                let digitStr = String(String.UnicodeScalarView(digits))
+                if digitStr.hasPrefix("86") { continue }
+                if digits.count == 11, slice.count >= 4,
+                   slice[0] == "+", slice[1] == "1",
+                   (51...57).contains(slice[2].value), isDigit(slice[3]) {
+                    continue
+                }
+            }
             kept.append(c)
         }
         kept.sort { $0.start < $1.start }
@@ -721,6 +810,20 @@ enum TextRuleMatcher {
     /// suffix. The dot may be printed after the city letter or after the first character.
     private static let platePattern =
         try! NSRegularExpression(pattern: #"[京津沪渝冀晋辽吉黑苏浙皖闽赣鲁豫鄂湘粤桂琼川贵云藏陕甘青蒙新宁使领][A-Z][·\- ]?[A-Z0-9][·\- ]?[A-Z0-9]{4,5}[挂学警港澳]?(?![A-Z0-9])"#)
+    /// Chinese area-code landline starting with 0 (leaves 400/800 service hotlines untouched).
+    private static let landlinePattern =
+        try! NSRegularExpression(pattern: #"(?<![0-9])0[1-9][0-9]{1,2}[-\s][0-9]{7,8}(?![0-9])"#)
+    /// International phone numbers with explicit non-+86 country prefix.
+    private static let intlPhonePattern =
+        try! NSRegularExpression(pattern: #"(?<![0-9])\+(?!86(?![0-9]))[1-9][0-9]{0,2}[\s\-]?(?:\([0-9]{1,4}\)[\s\-]?)?[0-9]{2,4}[\s\-]?[0-9]{3,4}(?:[\s\-]?[0-9]{2,4})?(?![0-9])"#)
+    /// Developer credentials, API keys, JWTs, bearer tokens, private keys, and DB connection URIs.
+    private static let secretPatterns: [NSRegularExpression] = [
+        try! NSRegularExpression(pattern: #"(?<![A-Za-z0-9_])(?:sk-(?:proj-|ant-[A-Za-z0-9_\-]+)?[A-Za-z0-9_\-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{22,}|AKIA[0-9A-Z]{16}|LTAI[A-Za-z0-9]{16,}|xox[baprs]-[A-Za-z0-9\-]{10,}|AIza[0-9A-Za-z\-_]{30,})"#),
+        try! NSRegularExpression(pattern: #"eyJ[A-Za-z0-9_\-]{10,}\.eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}"#),
+        try! NSRegularExpression(pattern: #"(?i)Bearer\s+[A-Za-z0-9._\-]{16,}"#),
+        try! NSRegularExpression(pattern: #"-----BEGIN [A-Z ]*PRIVATE KEY-----"#),
+        try! NSRegularExpression(pattern: #"(?:postgres|postgresql|mysql|mongodb(?:\+srv)?|redis|amqp)://[^\s\uE000]{8,}"#),
+    ]
 
     /// What a reader prints for a plate's dot and for a province in its older spelling, one
     /// character each, so the plate text is put right before the pattern sees it and nothing else
