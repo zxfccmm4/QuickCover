@@ -2,6 +2,14 @@
 
 本文件按 Release 标签（`v<版本号>-<构建号>`）记录每次发布的核心更新内容。GitHub Actions 在发布 Release 时会自动读取对应章节写入 Release 说明；若未填写，则自动汇总自上一版本以来的提交记录。
 
+## v1.2-9
+
+### 修复
+- **彻底修复中文语义隐私 NER 下载与导入报错「所选文件不包含完整的 CoreML 模型组件」**：
+  - 将托管包升级为 iOS 26 预编译版 `QuickCoverChineseNER-pack-v2.zip`（内置 `QuickCoverChineseNER.mlmodelc` + `vocab.txt` + `labels.json`），下载校验 SHA-256 后即刻就绪，无需真机耗时高内存现场编译 `.mlpackage`。
+  - 重写 `LocalModelManager.unzip` 的符号链接根目录归一化路径校验与逐段防穿越拼接，并用确定性目录树扫描替代 `FileManager.enumerator`（遇到 `.mlpackage` / `.mlmodelc` bundle 即停止下钻，避免子目录 `Manifest.json` 干扰或漏采）。
+  - 为 `invalidPackageStructure` 增加精确缺失明细提示，并新增模拟器端到端真实模型包导入及 CoreML 实体推理回归测试。
+
 ## v1.2-8
 
 ### 新增

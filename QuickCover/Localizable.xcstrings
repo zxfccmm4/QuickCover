@@ -5645,19 +5645,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated", 
-            "value" : "Downloads `QuickCoverChineseNER-pack.zip` over HTTPS on your explicit tap, verifies its SHA-256 digest automatically, and compiles to CoreML on-device. If GitHub is slow, you can also open the Release page or import the ZIP from Files / AirDrop."
+            "value" : "Downloads pre-compiled `QuickCoverChineseNER-pack-v2.zip` over HTTPS on your explicit tap, verifies its SHA-256 digest automatically, and runs 100% offline. If GitHub is slow, you can also open the Release page or import the ZIP from Files / AirDrop."
           }
         }, 
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated", 
-            "value" : "仅在您主动点击后通过 HTTPS 下载 `QuickCoverChineseNER-pack.zip`，自动校验 SHA-256 指纹并在本机编译部署；下载后即可 100% 离线推理。若直连较慢，也可前往 Release 页下载或通过「文件 / 隔空投送」导入该 ZIP 包。"
+            "value" : "仅在您主动点击后通过 HTTPS 下载预编译版 `QuickCoverChineseNER-pack-v2.zip`，自动校验 SHA-256 指纹并即刻就绪，之后即可 100% 离线推理。若直连较慢，也可前往 Release 页下载或通过「文件 / 隔空投送」导入该 ZIP 包。"
           }
         }, 
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated", 
-            "value" : "僅於您主動點擊後透過 HTTPS 下載 `QuickCoverChineseNER-pack.zip`，自動校驗 SHA-256 指紋並於本機編譯部署；完成後即可 100% 離線推論。若連線較慢，亦可開啟 Release 頁面下載或透過「檔案 / AirDrop」匯入 ZIP 套件。"
+            "value" : "僅於您主動點擊後透過 HTTPS 下載預編譯版 `QuickCoverChineseNER-pack-v2.zip`，自動校驗 SHA-256 指紋並即刻就緒，完成後即可 100% 離線推論。若連線較慢，亦可開啟 Release 頁面下載或透過「檔案 / AirDrop」匯入 ZIP 套件。"
           }
         }
       }

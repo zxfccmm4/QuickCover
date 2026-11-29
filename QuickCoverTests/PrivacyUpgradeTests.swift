@@ -276,9 +276,70 @@ struct PrivacyUpgradeTests {
         #expect(extracted == "QuickCover")
 
         let nerRemote = try #require(LocalModelSlot.chinesePIINER.remotePack)
-        #expect(nerRemote.fileName == "QuickCoverChineseNER-pack.zip")
-        #expect(nerRemote.expectedSHA256 == "ef0b1d04c852f149085228902fd72f344c45c18993ad86e59bb5b36b935e1d8c")
-        #expect(nerRemote.url.absoluteString.hasSuffix("/QuickCoverChineseNER-pack.zip"))
+        #expect(nerRemote.fileName == "QuickCoverChineseNER-pack-v2.zip")
+        #expect(nerRemote.expectedSHA256 == "50e316a6672a92605016028cff00c92012e6a1bce2d5853a657bf6762e562d60")
+        #expect(nerRemote.url.absoluteString.hasSuffix("/QuickCoverChineseNER-pack-v2.zip"))
+    }
+
+    @Test
+    @MainActor
+    func realChineseNERPackImportsAndExtractsEntitiesEndToEnd() async throws {
+        let fm = FileManager.default
+        let pack = try #require(LocalModelSlot.chinesePIINER.remotePack)
+        let repoOutput = URL(filePath: "/Users/steve/Downloads/QuickCover/tools/models/output")
+        let v2Zip = repoOutput.appending(path: "QuickCoverChineseNER-pack-v2.zip")
+        guard fm.fileExists(atPath: v2Zip.path) else {
+            // Ignored output directory is unavailable in fresh CI checkouts.
+            return
+        }
+
+        let suiteName = "QuickCover.RealNERImport.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        let storageRoot = fm.temporaryDirectory.appending(path: "qc_real_ner_\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer {
+            defaults.removePersistentDomain(forName: suiteName)
+            try? fm.removeItem(at: storageRoot)
+        }
+
+        // Simulate URLSession `.tmp` filename without `.zip` suffix.
+        let tmpDownload = fm.temporaryDirectory.appending(path: "CFNetworkDownload_\(UUID().uuidString).tmp")
+        try fm.copyItem(at: v2Zip, to: tmpDownload)
+        defer { try? fm.removeItem(at: tmpDownload) }
+
+        let manager = LocalModelManager(bundle: .main, storageRoot: storageRoot, defaults: defaults)
+        try await manager.importOfflinePackage(from: tmpDownload, for: .chinesePIINER, expectedSHA256: pack.expectedSHA256)
+
+        guard case .downloadedReady(let bytes) = manager.state(for: .chinesePIINER) else {
+            Issue.record("Expected .downloadedReady after importing v2 ZIP, got \(manager.state(for: .chinesePIINER))")
+            return
+        }
+        #expect(bytes > 40_000_000)
+
+        let engine = try #require(manager.activeNERProviderSnapshot())
+        let lineText = "收货人：李明 上海市浦东新区张江路88号"
+        let line = TextLine(quad: quad(10, 10, 400, 40), text: lineText, lineHeight: 30)
+        let layout = LayoutContext(scene: .document, kvHits: [], avatarFindings: [], lineRoles: [:])
+        let results = await engine.detectEntities(in: [line], layout: layout)
+        #expect(results.contains { $0.rule == .personName && $0.exactText.contains("李明") }, "Expected person name 李明 in \(results)")
+        #expect(results.contains { $0.rule == .address && $0.exactText.contains("上海市") }, "Expected address 上海市 in \(results)")
+
+        // Also verify legacy `.mlpackage` v1 archive unpacks & compiles cleanly if present.
+        let v1Zip = repoOutput.appending(path: "QuickCoverChineseNER-pack.zip")
+        if fm.fileExists(atPath: v1Zip.path) {
+            let v1Root = fm.temporaryDirectory.appending(path: "qc_real_ner_v1_\(UUID().uuidString)", directoryHint: .isDirectory)
+            defer { try? fm.removeItem(at: v1Root) }
+            let v1Manager = LocalModelManager(bundle: .main, storageRoot: v1Root, defaults: defaults)
+            try await v1Manager.importOfflinePackage(
+                from: v1Zip,
+                for: .chinesePIINER,
+                expectedSHA256: "ef0b1d04c852f149085228902fd72f344c45c18993ad86e59bb5b36b935e1d8c"
+            )
+            if case .downloadedReady = v1Manager.state(for: .chinesePIINER) {
+                // OK
+            } else {
+                Issue.record("Expected .downloadedReady for legacy mlpackage archive")
+            }
+        }
     }
 
     @Test

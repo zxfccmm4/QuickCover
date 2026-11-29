@@ -73,11 +73,11 @@ enum LocalModelSlot: String, CaseIterable, Identifiable, Sendable {
             nil
         case .chinesePIINER:
             RemoteModelPack(
-                url: URL(string: "https://github.com/zxfccmm4/QuickCover/releases/download/v1.2-7/QuickCoverChineseNER-pack.zip")!,
-                releasePageURL: URL(string: "https://github.com/zxfccmm4/QuickCover/releases/tag/v1.2-7")!,
-                fileName: "QuickCoverChineseNER-pack.zip",
-                expectedSHA256: "ef0b1d04c852f149085228902fd72f344c45c18993ad86e59bb5b36b935e1d8c",
-                sizeMB: 44.8
+                url: URL(string: "https://github.com/zxfccmm4/QuickCover/releases/download/v1.2-8/QuickCoverChineseNER-pack-v2.zip")!,
+                releasePageURL: URL(string: "https://github.com/zxfccmm4/QuickCover/releases/tag/v1.2-8")!,
+                fileName: "QuickCoverChineseNER-pack-v2.zip",
+                expectedSHA256: "50e316a6672a92605016028cff00c92012e6a1bce2d5853a657bf6762e562d60",
+                sizeMB: 44.7
             )
         }
     }
@@ -94,7 +94,7 @@ enum LocalModelState: Equatable, Sendable {
 enum LocalModelImportError: LocalizedError, Equatable {
     case accessDenied
     case sha256Mismatch
-    case invalidPackageStructure
+    case invalidPackageStructure(detail: String? = nil)
     case zipExtractionFailed
     case downloadUnavailable
     case httpError(statusCode: Int)
@@ -104,7 +104,12 @@ enum LocalModelImportError: LocalizedError, Equatable {
         switch self {
         case .accessDenied: L10n.text("engine.error.accessDenied")
         case .sha256Mismatch: L10n.text("engine.error.sha256Mismatch")
-        case .invalidPackageStructure: L10n.text("engine.error.invalidStructure")
+        case .invalidPackageStructure(let detail):
+            if let detail, !detail.isEmpty {
+                "\(L10n.text("engine.error.invalidStructure")) (\(detail))"
+            } else {
+                L10n.text("engine.error.invalidStructure")
+            }
         case .zipExtractionFailed: L10n.text("engine.error.zipFailed")
         case .downloadUnavailable: L10n.text("engine.error.downloadUnavailable")
         case .httpError(let statusCode): String(format: L10n.text("engine.error.httpStatus"), statusCode)
@@ -357,56 +362,65 @@ final class LocalModelManager {
             try fm.copyItem(at: sourceURL, to: dest)
         }
 
-        // Compile any .mlpackage bundles found inside staging into .mlmodelc, keeping auxiliary files (.txt/.json).
+        // Compile any .mlpackage bundles found inside staging into .mlmodelc, copy precompiled .mlmodelc, and keep auxiliary files (.txt/.json).
         let targetDir = offlineDirectory(for: slot)
         let tempOutput = fm.temporaryDirectory.appending(path: "qc_model_ready_\(UUID().uuidString)", directoryHint: .isDirectory)
         try fm.createDirectory(at: tempOutput, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: tempOutput) }
 
         var compiledCount = 0
-        let discoveredItems = Self.collectFilesAndBundles(in: stagingDir)
-        var skipPrefixes: [String] = []
-        for item in discoveredItems {
-            if skipPrefixes.contains(where: { item.path.hasPrefix($0) }) { continue }
-            let ext = item.pathExtension.lowercased()
-            if ext == "mlpackage" {
-                let compiledTemp = try await MLModel.compileModel(at: item)
-                let baseName = item.deletingPathExtension().lastPathComponent
-                let finalURL = tempOutput.appending(path: "\(baseName).mlmodelc")
-                if fm.fileExists(atPath: finalURL.path) { try fm.removeItem(at: finalURL) }
-                try fm.moveItem(at: compiledTemp, to: finalURL)
-                compiledCount += 1
-                skipPrefixes.append(item.path)
-            } else if ext == "mlmodelc" {
-                let finalURL = tempOutput.appending(path: item.lastPathComponent)
-                if fm.fileExists(atPath: finalURL.path) { try fm.removeItem(at: finalURL) }
-                try fm.copyItem(at: item, to: finalURL)
-                compiledCount += 1
-                skipPrefixes.append(item.path)
-            } else if ext == "txt" || ext == "json" {
-                let finalURL = tempOutput.appending(path: item.lastPathComponent)
-                try? fm.removeItem(at: finalURL)
-                try fm.copyItem(at: item, to: finalURL)
-            }
+        let candidates = Self.collectImportCandidates(in: stagingDir)
+
+        for compiledURL in candidates.compiledModels {
+            let finalURL = tempOutput.appending(path: compiledURL.lastPathComponent)
+            if fm.fileExists(atPath: finalURL.path) { try fm.removeItem(at: finalURL) }
+            try fm.copyItem(at: compiledURL, to: finalURL)
+            compiledCount += 1
+        }
+
+        for packageURL in candidates.packages {
+            let compiledTemp = try await MLModel.compileModel(at: packageURL)
+            let baseName = packageURL.deletingPathExtension().lastPathComponent
+            let finalURL = tempOutput.appending(path: "\(baseName).mlmodelc")
+            if fm.fileExists(atPath: finalURL.path) { try fm.removeItem(at: finalURL) }
+            try fm.moveItem(at: compiledTemp, to: finalURL)
+            compiledCount += 1
+        }
+
+        for auxURL in candidates.auxiliaryFiles {
+            let finalURL = tempOutput.appending(path: auxURL.lastPathComponent)
+            try? fm.removeItem(at: finalURL)
+            try fm.copyItem(at: auxURL, to: finalURL)
         }
 
         guard compiledCount > 0 else {
-            throw LocalModelImportError.invalidPackageStructure
+            let foundList = candidates.auxiliaryFiles.map(\.lastPathComponent).joined(separator: ", ")
+            throw LocalModelImportError.invalidPackageStructure(
+                detail: foundList.isEmpty ? "empty staging" : "no .mlmodelc/.mlpackage; files: \(foundList)"
+            )
         }
 
         // Slot-specific structural validation
         if slot == .chinesePIINER {
-            let hasVocab = fm.fileExists(atPath: tempOutput.appending(path: "vocab.txt").path)
-            let hasLabels = fm.fileExists(atPath: tempOutput.appending(path: "labels.json").path)
-            let hasModel = fm.fileExists(atPath: tempOutput.appending(path: LocalModelSlot.chinesePIINER.fileName).path)
-            guard hasVocab && hasLabels && hasModel else {
-                throw LocalModelImportError.invalidPackageStructure
+            var missing: [String] = []
+            if !fm.fileExists(atPath: tempOutput.appending(path: "vocab.txt").path) { missing.append("vocab.txt") }
+            if !fm.fileExists(atPath: tempOutput.appending(path: "labels.json").path) { missing.append("labels.json") }
+            if !fm.fileExists(atPath: tempOutput.appending(path: LocalModelSlot.chinesePIINER.fileName).path) {
+                missing.append(LocalModelSlot.chinesePIINER.fileName)
+            }
+            guard missing.isEmpty else {
+                throw LocalModelImportError.invalidPackageStructure(detail: "missing \(missing.joined(separator: ", "))")
             }
         } else if slot == .paddleOCR {
-            let hasDet = fm.fileExists(atPath: tempOutput.appending(path: "QuickCoverPPOCRDet.mlmodelc").path)
-            let hasRec = fm.fileExists(atPath: tempOutput.appending(path: "QuickCoverPPOCRRec.mlmodelc").path)
-            guard hasDet && hasRec else {
-                throw LocalModelImportError.invalidPackageStructure
+            var missing: [String] = []
+            if !fm.fileExists(atPath: tempOutput.appending(path: "QuickCoverPPOCRDet.mlmodelc").path) {
+                missing.append("QuickCoverPPOCRDet.mlmodelc")
+            }
+            if !fm.fileExists(atPath: tempOutput.appending(path: "QuickCoverPPOCRRec.mlmodelc").path) {
+                missing.append("QuickCoverPPOCRRec.mlmodelc")
+            }
+            guard missing.isEmpty else {
+                throw LocalModelImportError.invalidPackageStructure(detail: "missing \(missing.joined(separator: ", "))")
             }
         }
 
@@ -547,7 +561,9 @@ final class LocalModelManager {
         let totalEntries = Int(readUInt16(eocd + 10))
         var cdOffset = Int(readUInt32(eocd + 16))
         let fm = FileManager.default
-        let destCanonical = destinationDir.standardizedFileURL.path
+        let destRoot = destinationDir.resolvingSymlinksInPath().standardizedFileURL
+        let destPrefix = destRoot.path.hasSuffix("/") ? destRoot.path : destRoot.path + "/"
+        var extractedFileCount = 0
 
         for _ in 0..<totalEntries {
             guard cdOffset + 46 <= data.count, readUInt32(cdOffset) == 0x02014B50 else {
@@ -562,20 +578,28 @@ final class LocalModelManager {
             let localHeaderOffset = Int(readUInt32(cdOffset + 42))
 
             guard cdOffset + 46 + nameLen <= data.count,
-                  let entryName = String(data: data[(cdOffset + 46)..<(cdOffset + 46 + nameLen)], encoding: .utf8) else {
+                  let rawName = String(data: data[(cdOffset + 46)..<(cdOffset + 46 + nameLen)], encoding: .utf8) else {
                 throw LocalModelImportError.zipExtractionFailed
             }
             cdOffset += 46 + nameLen + extraLen + commentLen
 
-            // Guard against path traversal and macOS resource fork metadata
-            if entryName.hasPrefix("__MACOSX") || entryName.contains("..") { continue }
-            let targetURL = destinationDir.appending(path: entryName).standardizedFileURL
-            guard targetURL.path.hasPrefix(destCanonical) else { continue }
+            let entryName = rawName.replacingOccurrences(of: "\\", with: "/")
+            let segments = entryName.split(separator: "/").map(String.init).filter { !$0.isEmpty && $0 != "." }
+            guard !segments.isEmpty else { continue }
+            if segments.contains("__MACOSX") || segments.contains("..") { continue }
+
+            var targetURL = destRoot
+            for segment in segments {
+                targetURL.append(path: segment)
+            }
+            targetURL = targetURL.standardizedFileURL
 
             if entryName.hasSuffix("/") {
+                guard targetURL.path == destRoot.path || targetURL.path.hasPrefix(destPrefix) else { continue }
                 try fm.createDirectory(at: targetURL, withIntermediateDirectories: true)
                 continue
             }
+            guard targetURL.path.hasPrefix(destPrefix) else { continue }
 
             guard localHeaderOffset + 30 <= data.count, readUInt32(localHeaderOffset) == 0x04034B50 else {
                 throw LocalModelImportError.zipExtractionFailed
@@ -609,6 +633,11 @@ final class LocalModelManager {
             } else {
                 throw LocalModelImportError.zipExtractionFailed
             }
+            extractedFileCount += 1
+        }
+
+        guard extractedFileCount > 0 else {
+            throw LocalModelImportError.zipExtractionFailed
         }
     }
 
@@ -622,11 +651,40 @@ final class LocalModelManager {
             ?? bundle.url(forResource: base, withExtension: "mlpackage")
     }
 
-    private static func collectFilesAndBundles(in root: URL) -> [URL] {
-        guard let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.isDirectoryKey]) else {
-            return []
+    private nonisolated static func collectImportCandidates(in root: URL) -> (packages: [URL], compiledModels: [URL], auxiliaryFiles: [URL]) {
+        let rootExt = root.pathExtension.lowercased()
+        if rootExt == "mlpackage" { return ([root], [], []) }
+        if rootExt == "mlmodelc" { return ([], [root], []) }
+
+        let fm = FileManager.default
+        guard let children = try? fm.contentsOfDirectory(
+            at: root,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        ) else {
+            return ([], [], [])
         }
-        return (enumerator.allObjects as? [URL] ?? []).sorted { $0.path.count < $1.path.count }
+
+        var packages: [URL] = []
+        var compiledModels: [URL] = []
+        var auxiliaryFiles: [URL] = []
+
+        for child in children.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+            let ext = child.pathExtension.lowercased()
+            if ext == "mlpackage" {
+                packages.append(child)
+            } else if ext == "mlmodelc" {
+                compiledModels.append(child)
+            } else if (try? child.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+                let nested = collectImportCandidates(in: child)
+                packages.append(contentsOf: nested.packages)
+                compiledModels.append(contentsOf: nested.compiledModels)
+                auxiliaryFiles.append(contentsOf: nested.auxiliaryFiles)
+            } else if ext == "txt" || ext == "json" {
+                auxiliaryFiles.append(child)
+            }
+        }
+        return (packages, compiledModels, auxiliaryFiles)
     }
 
     private static func directorySize(at url: URL) -> Int64 {
