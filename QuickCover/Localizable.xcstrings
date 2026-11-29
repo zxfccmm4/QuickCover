@@ -5501,6 +5501,75 @@
         }
       }
     }, 
+    "engine.detail.cancelDownload" : {
+      "extractionState" : "manual", 
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "Cancel Download"
+          }
+        }, 
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "取消下载"
+          }
+        }, 
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "取消下載"
+          }
+        }
+      }
+    }, 
+    "engine.detail.downloadButton" : {
+      "extractionState" : "manual", 
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "Download Official Model Pack (~45 MB)"
+          }
+        }, 
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "一键下载官方模型包 (~45 MB)"
+          }
+        }, 
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "一鍵下載官方模型套件 (~45 MB)"
+          }
+        }
+      }
+    }, 
+    "engine.detail.downloading" : {
+      "extractionState" : "manual", 
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "Downloading Model Pack…"
+          }
+        }, 
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "正在下载模型包…"
+          }
+        }, 
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "正在下載模型套件…"
+          }
+        }
+      }
+    }, 
     "engine.detail.enableToggle" : {
       "extractionState" : "manual", 
       "localizations" : {
@@ -5543,6 +5612,75 @@
           "stringUnit" : {
             "state" : "translated", 
             "value" : "支援格式"
+          }
+        }
+      }
+    }, 
+    "engine.detail.importLocalFallback" : {
+      "extractionState" : "manual", 
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "Import Local Pack from Files…"
+          }
+        }, 
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "从「文件」导入本地包…"
+          }
+        }, 
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "從「檔案」匯入本機套件…"
+          }
+        }
+      }
+    }, 
+    "engine.detail.nerDownloadFooter" : {
+      "extractionState" : "manual", 
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "Downloads `QuickCoverChineseNER-pack.zip` over HTTPS on your explicit tap, verifies its SHA-256 digest automatically, and compiles to CoreML on-device. If GitHub is slow, you can also open the Release page or import the ZIP from Files / AirDrop."
+          }
+        }, 
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "仅在您主动点击后通过 HTTPS 下载 `QuickCoverChineseNER-pack.zip`，自动校验 SHA-256 指纹并在本机编译部署；下载后即可 100% 离线推理。若直连较慢，也可前往 Release 页下载或通过「文件 / 隔空投送」导入该 ZIP 包。"
+          }
+        }, 
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "僅於您主動點擊後透過 HTTPS 下載 `QuickCoverChineseNER-pack.zip`，自動校驗 SHA-256 指紋並於本機編譯部署；完成後即可 100% 離線推論。若連線較慢，亦可開啟 Release 頁面下載或透過「檔案 / AirDrop」匯入 ZIP 套件。"
+          }
+        }
+      }
+    }, 
+    "engine.detail.openReleasePage" : {
+      "extractionState" : "manual", 
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "Open Release Page in Safari"
+          }
+        }, 
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "前往 GitHub Release 下载页面"
+          }
+        }, 
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "前往 GitHub Release 下載頁面"
           }
         }
       }
@@ -5612,6 +5750,29 @@
           "stringUnit" : {
             "state" : "translated", 
             "value" : "僅限本機離線"
+          }
+        }
+      }
+    }, 
+    "engine.detail.redownloadButton" : {
+      "extractionState" : "manual", 
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "Re-download Official Model Pack"
+          }
+        }, 
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "重新下载官方模型包"
+          }
+        }, 
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "重新下載官方模型套件"
           }
         }
       }
@@ -5750,6 +5911,190 @@
           "stringUnit" : {
             "state" : "translated", 
             "value" : "佔用空間"
+          }
+        }
+      }
+    }, 
+    "engine.detail.verifyingAndCompiling" : {
+      "extractionState" : "manual", 
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "Verifying SHA-256 & compiling on device…"
+          }
+        }, 
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "正在校验 SHA-256 并在本机编译…"
+          }
+        }, 
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "正在校驗 SHA-256 並於本機編譯…"
+          }
+        }
+      }
+    }, 
+    "engine.error.accessDenied" : {
+      "extractionState" : "manual", 
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "Cannot access the selected file."
+          }
+        }, 
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "无法读取所选文件权限。"
+          }
+        }, 
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "無法讀取所選檔案權限。"
+          }
+        }
+      }
+    }, 
+    "engine.error.cancelled" : {
+      "extractionState" : "manual", 
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "Download cancelled."
+          }
+        }, 
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "已取消下载。"
+          }
+        }, 
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "已取消下載。"
+          }
+        }
+      }
+    }, 
+    "engine.error.downloadUnavailable" : {
+      "extractionState" : "manual", 
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "No remote download source is configured for this model."
+          }
+        }, 
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "该模型已内置或暂未配置远程下载地址。"
+          }
+        }, 
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "此模型已內建或暫未設定遠端下載位址。"
+          }
+        }
+      }
+    }, 
+    "engine.error.httpStatus" : {
+      "extractionState" : "manual", 
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "Download failed (HTTP %lld)."
+          }
+        }, 
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "下载失败（HTTP 状态码 %lld）。"
+          }
+        }, 
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "下載失敗（HTTP 狀態碼 %lld）。"
+          }
+        }
+      }
+    }, 
+    "engine.error.invalidStructure" : {
+      "extractionState" : "manual", 
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "Selected item does not contain valid CoreML model files."
+          }
+        }, 
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "所选文件不包含完整的 CoreML 模型组件。"
+          }
+        }, 
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "所選檔案不包含完整的 CoreML 模型元件。"
+          }
+        }
+      }
+    }, 
+    "engine.error.sha256Mismatch" : {
+      "extractionState" : "manual", 
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "SHA-256 verification failed. Import aborted for safety."
+          }
+        }, 
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "SHA-256 校验未通过，出于安全已中止导入。"
+          }
+        }, 
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "SHA-256 校驗未通過，為確保安全已中止匯入。"
+          }
+        }
+      }
+    }, 
+    "engine.error.zipFailed" : {
+      "extractionState" : "manual", 
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "Could not extract the offline model ZIP archive."
+          }
+        }, 
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "无法解压该离线模型 ZIP 压缩包。"
+          }
+        }, 
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "無法解壓該離線模型 ZIP 壓縮檔。"
           }
         }
       }
@@ -5934,6 +6279,29 @@
           "stringUnit" : {
             "state" : "translated", 
             "value" : "端側模型套件"
+          }
+        }
+      }
+    }, 
+    "engine.nerAvailableSubtitle" : {
+      "extractionState" : "manual", 
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "~44.8 MB · Optional one-tap download"
+          }
+        }, 
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "约 44.8 MB · 支持一键在线下载"
+          }
+        }, 
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "約 44.8 MB · 支援一鍵線上下載"
           }
         }
       }
@@ -6555,6 +6923,52 @@
           "stringUnit" : {
             "state" : "translated", 
             "value" : "已關閉"
+          }
+        }
+      }
+    }, 
+    "engine.statusDownloadable" : {
+      "extractionState" : "manual", 
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "Download"
+          }
+        }, 
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "可下载"
+          }
+        }, 
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "可下載"
+          }
+        }
+      }
+    }, 
+    "engine.statusDownloading" : {
+      "extractionState" : "manual", 
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "Downloading…"
+          }
+        }, 
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "下载中…"
+          }
+        }, 
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated", 
+            "value" : "下載中…"
           }
         }
       }

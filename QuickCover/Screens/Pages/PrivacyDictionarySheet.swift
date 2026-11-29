@@ -143,6 +143,7 @@ struct PrivacyDictionarySheet: View {
 
     private func modelSlotRow(for slot: LocalModelSlot) -> some View {
         let state = modelManager.state(for: slot)
+        let isHighlighted = modelManager.activeDownloadSlot == slot || (state == .notDownloaded && slot.remotePack != nil)
         return HStack(spacing: 12) {
             SettingsIconBadge(systemName: slot.systemImage, tint: slot.tint)
 
@@ -159,8 +160,8 @@ struct PrivacyDictionarySheet: View {
             Spacer(minLength: 8)
 
             Text(verbatim: slot.trailingStatusText(modelManager: modelManager, state: state))
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .font(.subheadline.weight(isHighlighted ? .medium : .regular))
+                .foregroundStyle(isHighlighted ? Theme.accent : .secondary)
                 .multilineTextAlignment(.trailing)
         }
         .padding(.vertical, 1)
@@ -242,10 +243,14 @@ private struct ModelPackDetailView: View {
     private var importActionKey: LocalizedStringKey {
         switch state {
         case .notDownloaded, .heuristicFallback:
-            "engine.importButton"
+            slot.remotePack != nil ? "engine.detail.importLocalFallback" : "engine.importButton"
         case .bundledReady, .downloadedReady:
             "engine.detail.replaceButton"
         }
+    }
+
+    private var isDownloadingThisSlot: Bool {
+        modelManager.activeDownloadSlot == slot
     }
 
     var body: some View {
@@ -306,22 +311,48 @@ private struct ModelPackDetailView: View {
                 }
             }
 
-            Section("engine.detail.actionsHeader") {
-                Button {
-                    isImporterPresented = true
-                } label: {
-                    HStack {
-                        Label(importActionKey, systemImage: "square.and.arrow.down")
-                        Spacer()
-                        if modelManager.isImporting {
-                            ProgressView()
-                                .controlSize(.small)
+            Section {
+                if let remotePack = slot.remotePack {
+                    if isDownloadingThisSlot {
+                        downloadProgressBlock(phase: modelManager.downloadPhase, fallbackTotalMB: remotePack.sizeMB)
+                    } else {
+                        Button {
+                            startOfficialDownload()
+                        } label: {
+                            Label(
+                                state == .notDownloaded ? "engine.detail.downloadButton" : "engine.detail.redownloadButton",
+                                systemImage: "arrow.down.circle.fill"
+                            )
+                            .foregroundStyle(Theme.accent)
+                            .fontWeight(.medium)
                         }
+                        .disabled(modelManager.isDownloading || modelManager.isImporting)
                     }
                 }
-                .disabled(modelManager.isImporting)
 
-                if case .downloadedReady = state {
+                if !isDownloadingThisSlot {
+                    Button {
+                        isImporterPresented = true
+                    } label: {
+                        HStack {
+                            Label(importActionKey, systemImage: "square.and.arrow.down")
+                            Spacer()
+                            if modelManager.isImporting {
+                                ProgressView()
+                                    .controlSize(.small)
+                            }
+                        }
+                    }
+                    .disabled(modelManager.isDownloading || modelManager.isImporting)
+                }
+
+                if let remotePack = slot.remotePack {
+                    Link(destination: remotePack.releasePageURL) {
+                        Label("engine.detail.openReleasePage", systemImage: "safari")
+                    }
+                }
+
+                if case .downloadedReady = state, !isDownloadingThisSlot {
                     Button(role: .destructive) {
                         showsRemoveConfirm = true
                     } label: {
@@ -338,6 +369,12 @@ private struct ModelPackDetailView: View {
                     )
                     .font(.footnote)
                     .foregroundStyle(importFeedback.isError ? .red : .green)
+                }
+            } header: {
+                Text("engine.detail.actionsHeader")
+            } footer: {
+                if slot.remotePack != nil {
+                    Text("engine.detail.nerDownloadFooter")
                 }
             }
         }
@@ -365,6 +402,44 @@ private struct ModelPackDetailView: View {
         .sensoryFeedback(.error, trigger: errorTrigger)
     }
 
+    @ViewBuilder
+    private func downloadProgressBlock(phase: ModelDownloadPhase, fallbackTotalMB: Double) -> some View {
+        switch phase {
+        case .idle:
+            EmptyView()
+        case .downloading(let progress, let receivedBytes, let totalBytes):
+            let displayTotal = totalBytes > 0 ? totalBytes : Int64(fallbackTotalMB * 1_000_000)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("engine.detail.downloading")
+                        .font(.subheadline.weight(.medium))
+                    Spacer()
+                    Text(
+                        verbatim: "\(ByteCountFormatter.string(fromByteCount: receivedBytes, countStyle: .file)) / \(ByteCountFormatter.string(fromByteCount: displayTotal, countStyle: .file))"
+                    )
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                }
+                ProgressView(value: progress)
+                    .tint(Theme.accent)
+            }
+            .padding(.vertical, 2)
+
+            Button("engine.detail.cancelDownload", role: .cancel) {
+                modelManager.cancelDownload()
+            }
+        case .verifyingAndCompiling:
+            HStack(spacing: 10) {
+                ProgressView()
+                    .controlSize(.small)
+                Text("engine.detail.verifyingAndCompiling")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.vertical, 2)
+        }
+    }
+
     private func toggleBinding(for slot: LocalModelSlot) -> Binding<Bool> {
         switch slot {
         case .visualPrivacyDetector:
@@ -373,6 +448,22 @@ private struct ModelPackDetailView: View {
             $modelManager.isChineseNEREnabled
         case .paddleOCR:
             .constant(true)
+        }
+    }
+
+    private func startOfficialDownload() {
+        importFeedback = nil
+        Task { @MainActor in
+            do {
+                try await modelManager.downloadOfficialPack(for: slot)
+                importFeedback = (false, L10n.text("engine.importSuccess"))
+                successTrigger += 1
+            } catch let err as LocalModelImportError where err == .cancelled {
+                importFeedback = (false, err.localizedDescription)
+            } catch {
+                importFeedback = (true, error.localizedDescription)
+                errorTrigger += 1
+            }
         }
     }
 
@@ -684,11 +775,17 @@ private extension LocalModelSlot {
     }
 
     func compactSizeSubtitle(state: LocalModelState) -> String {
-        "\(formattedStorage(for: state)) · \(state.detailedLabel)"
+        if self == .chinesePIINER && state == .notDownloaded {
+            return L10n.text("engine.nerAvailableSubtitle")
+        }
+        return "\(formattedStorage(for: state)) · \(state.detailedLabel)"
     }
 
     @MainActor
     func trailingStatusText(modelManager: LocalModelManager, state: LocalModelState) -> String {
+        if modelManager.activeDownloadSlot == self {
+            return L10n.text("engine.statusDownloading")
+        }
         switch self {
         case .paddleOCR:
             return modelManager.ocrEngineMode == .visionOnly
@@ -700,7 +797,7 @@ private extension LocalModelSlot {
                 ? L10n.text("engine.statusEnabled")
                 : L10n.text("engine.statusDisabled")
         case .chinesePIINER:
-            if state == .notDownloaded { return L10n.text("engine.statusNotInstalled") }
+            if state == .notDownloaded { return L10n.text("engine.statusDownloadable") }
             return modelManager.isChineseNEREnabled
                 ? L10n.text("engine.statusEnabled")
                 : L10n.text("engine.statusDisabled")

@@ -18,6 +18,22 @@ enum OCREngineMode: String, CaseIterable, Identifiable, Sendable, Codable {
     var id: String { rawValue }
 }
 
+/// Remote downloadable archive metadata for optional on-demand model packs.
+struct RemoteModelPack: Equatable, Sendable {
+    let url: URL
+    let releasePageURL: URL
+    let fileName: String
+    let expectedSHA256: String
+    let sizeMB: Double
+}
+
+/// Real-time state for an explicit user-triggered model download.
+enum ModelDownloadPhase: Equatable, Sendable {
+    case idle
+    case downloading(progress: Double, receivedBytes: Int64, totalBytes: Int64)
+    case verifyingAndCompiling
+}
+
 /// Offline CoreML model slots managed locally with zero background network activity.
 enum LocalModelSlot: String, CaseIterable, Identifiable, Sendable {
     case paddleOCR
@@ -49,6 +65,22 @@ enum LocalModelSlot: String, CaseIterable, Identifiable, Sendable {
         case .chinesePIINER: 45
         }
     }
+
+    /// Optional hosted pack for models kept outside the main app bundle to keep install size minimal.
+    var remotePack: RemoteModelPack? {
+        switch self {
+        case .paddleOCR, .visualPrivacyDetector:
+            nil
+        case .chinesePIINER:
+            RemoteModelPack(
+                url: URL(string: "https://github.com/zxfccmm4/QuickCover/releases/download/v1.2-7/QuickCoverChineseNER-pack.zip")!,
+                releasePageURL: URL(string: "https://github.com/zxfccmm4/QuickCover/releases/tag/v1.2-7")!,
+                fileName: "QuickCoverChineseNER-pack.zip",
+                expectedSHA256: "ef0b1d04c852f149085228902fd72f344c45c18993ad86e59bb5b36b935e1d8c",
+                sizeMB: 44.8
+            )
+        }
+    }
 }
 
 /// Availability & runtime status of a local offline model slot.
@@ -64,13 +96,19 @@ enum LocalModelImportError: LocalizedError, Equatable {
     case sha256Mismatch
     case invalidPackageStructure
     case zipExtractionFailed
+    case downloadUnavailable
+    case httpError(statusCode: Int)
+    case cancelled
 
     var errorDescription: String? {
         switch self {
-        case .accessDenied: "Cannot access the selected file."
-        case .sha256Mismatch: "SHA-256 verification failed. Import aborted for safety."
-        case .invalidPackageStructure: "Selected item does not contain valid CoreML model files."
-        case .zipExtractionFailed: "Could not extract the offline model ZIP archive."
+        case .accessDenied: L10n.text("engine.error.accessDenied")
+        case .sha256Mismatch: L10n.text("engine.error.sha256Mismatch")
+        case .invalidPackageStructure: L10n.text("engine.error.invalidStructure")
+        case .zipExtractionFailed: L10n.text("engine.error.zipFailed")
+        case .downloadUnavailable: L10n.text("engine.error.downloadUnavailable")
+        case .httpError(let statusCode): String(format: L10n.text("engine.error.httpStatus"), statusCode)
+        case .cancelled: L10n.text("engine.error.cancelled")
         }
     }
 }
@@ -186,10 +224,16 @@ final class LocalModelManager {
     private(set) var visualSlotState: LocalModelState = .heuristicFallback
     private(set) var nerSlotState: LocalModelState = .notDownloaded
     private(set) var isImporting = false
+    private(set) var activeDownloadSlot: LocalModelSlot?
+    private(set) var downloadPhase: ModelDownloadPhase = .idle
     private(set) var importStatusMessage: String?
+
+    var isDownloading: Bool { activeDownloadSlot != nil }
 
     @ObservationIgnored private var cachedCoreMLVisual: CoreMLVisualPrivacyDetector?
     @ObservationIgnored private var cachedCoreMLNER: CoreMLChinesePIINEREngine?
+    @ObservationIgnored private var activeDownloadTask: URLSessionDownloadTask?
+    @ObservationIgnored private var activeDownloadDelegate: ModelDownloadDelegate?
     @ObservationIgnored var customNERProvider: (any OnDevicePIINERProtocol)?
 
     init(bundle: Bundle = .main, storageRoot: URL? = nil, defaults: UserDefaults = .standard) {
@@ -306,7 +350,7 @@ final class LocalModelManager {
         try fm.createDirectory(at: stagingDir, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: stagingDir) }
 
-        if sourceURL.pathExtension.lowercased() == "zip" {
+        if Self.isZipArchive(at: sourceURL) {
             try Self.unzip(fileAt: sourceURL, to: stagingDir)
         } else {
             let dest = stagingDir.appending(path: sourceURL.lastPathComponent)
@@ -375,11 +419,81 @@ final class LocalModelManager {
         refreshStates()
     }
 
+    /// Explicit user-initiated download of an official model pack with live progress and mandatory SHA-256 verification.
+    func downloadOfficialPack(for slot: LocalModelSlot) async throws {
+        guard let pack = slot.remotePack else {
+            throw LocalModelImportError.downloadUnavailable
+        }
+        guard !isDownloading && !isImporting else { return }
+
+        activeDownloadSlot = slot
+        let expectedBytes = Int64(pack.sizeMB * 1_000_000)
+        downloadPhase = .downloading(progress: 0, receivedBytes: 0, totalBytes: expectedBytes)
+
+        defer {
+            activeDownloadSlot = nil
+            downloadPhase = .idle
+            activeDownloadTask = nil
+            activeDownloadDelegate = nil
+        }
+
+        let downloadedZipURL: URL = try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                let delegate = ModelDownloadDelegate(
+                    onProgress: { [weak self] received, total in
+                        Task { @MainActor [weak self] in
+                            guard let self, self.activeDownloadSlot == slot else { return }
+                            let denom = total > 0 ? total : expectedBytes
+                            let fraction = denom > 0 ? min(max(Double(received) / Double(denom), 0), 1) : 0
+                            self.downloadPhase = .downloading(
+                                progress: fraction,
+                                receivedBytes: received,
+                                totalBytes: denom
+                            )
+                        }
+                    },
+                    onFinish: { result in
+                        continuation.resume(with: result)
+                    }
+                )
+                self.activeDownloadDelegate = delegate
+                let session = URLSession(configuration: .default, delegate: delegate, delegateQueue: nil)
+                let task = session.downloadTask(with: pack.url)
+                self.activeDownloadTask = task
+                task.resume()
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in
+                self?.cancelDownload()
+            }
+        }
+        defer { try? FileManager.default.removeItem(at: downloadedZipURL) }
+
+        downloadPhase = .verifyingAndCompiling
+        try await importOfflinePackage(from: downloadedZipURL, for: slot, expectedSHA256: pack.expectedSHA256)
+    }
+
+    /// Cancels an active user-initiated model download cleanly.
+    func cancelDownload() {
+        activeDownloadTask?.cancel()
+    }
+
     /// Explicit user-initiated download helper with mandatory SHA-256 verification.
     func downloadOfflinePackage(from remoteURL: URL, for slot: LocalModelSlot, expectedSHA256: String) async throws {
         let (tempFile, _) = try await URLSession.shared.download(from: remoteURL)
         defer { try? FileManager.default.removeItem(at: tempFile) }
         try await importOfflinePackage(from: tempFile, for: slot, expectedSHA256: expectedSHA256)
+    }
+
+    /// Checks either `.zip` extension or standard ZIP magic header (`PK\x03\x04`) so `.tmp` download files unpack properly.
+    nonisolated static func isZipArchive(at url: URL) -> Bool {
+        if url.pathExtension.lowercased() == "zip" {
+            return true
+        }
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
+        defer { try? handle.close() }
+        guard let magic = try? handle.read(upToCount: 4), magic.count == 4 else { return false }
+        return magic[0] == 0x50 && magic[1] == 0x4B && magic[2] == 0x03 && magic[3] == 0x04
     }
 
     func removeDownloadedModel(_ slot: LocalModelSlot) {
@@ -526,5 +640,77 @@ final class LocalModelManager {
             }
         }
         return total
+    }
+}
+
+/// Bridges `URLSessionDownloadDelegate` progress & atomic file relocation back to `LocalModelManager`.
+private final class ModelDownloadDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+    private let onProgress: @Sendable (Int64, Int64) -> Void
+    private let onFinish: @Sendable (Result<URL, any Error>) -> Void
+    private let lock = NSLock()
+    private var completed = false
+
+    init(
+        onProgress: @escaping @Sendable (Int64, Int64) -> Void,
+        onFinish: @escaping @Sendable (Result<URL, any Error>) -> Void
+    ) {
+        self.onProgress = onProgress
+        self.onFinish = onFinish
+    }
+
+    private func completeOnce(_ result: Result<URL, any Error>) {
+        lock.lock()
+        let shouldFire = !completed
+        completed = true
+        lock.unlock()
+        if shouldFire {
+            onFinish(result)
+        }
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        downloadTask: URLSessionDownloadTask,
+        didWriteData bytesWritten: Int64,
+        totalBytesWritten: Int64,
+        totalBytesExpectedToWrite: Int64
+    ) {
+        onProgress(totalBytesWritten, totalBytesExpectedToWrite)
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        downloadTask: URLSessionDownloadTask,
+        didFinishDownloadingTo location: URL
+    ) {
+        if let http = downloadTask.response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+            completeOnce(.failure(LocalModelImportError.httpError(statusCode: http.statusCode)))
+            return
+        }
+        let dest = FileManager.default.temporaryDirectory.appending(path: "qc_dl_\(UUID().uuidString).zip")
+        do {
+            try? FileManager.default.removeItem(at: dest)
+            try FileManager.default.moveItem(at: location, to: dest)
+            completeOnce(.success(dest))
+        } catch {
+            completeOnce(.failure(error))
+        }
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        didCompleteWithError error: (any Error)?
+    ) {
+        defer { session.finishTasksAndInvalidate() }
+        if let error {
+            if let urlError = error as? URLError, urlError.code == .cancelled {
+                completeOnce(.failure(LocalModelImportError.cancelled))
+            } else {
+                completeOnce(.failure(error))
+            }
+        } else {
+            completeOnce(.failure(LocalModelImportError.downloadUnavailable))
+        }
     }
 }

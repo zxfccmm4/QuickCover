@@ -262,12 +262,23 @@ struct PrivacyUpgradeTests {
         let zipURL = tempDir.appending(path: "test.zip")
         try zip.write(to: zipURL)
         #expect(!LocalModelManager.verifySHA256(fileURL: zipURL, expectedHex: "0000"))
+        #expect(LocalModelManager.isZipArchive(at: zipURL))
+
+        // Regression check: URLSession downloads use `.tmp` filename without `.zip` suffix.
+        let tmpDownloadURL = tempDir.appending(path: "CFNetworkDownload_12345.tmp")
+        try zip.write(to: tmpDownloadURL)
+        #expect(LocalModelManager.isZipArchive(at: tmpDownloadURL))
 
         let outDir = tempDir.appending(path: "out")
         try fm.createDirectory(at: outDir, withIntermediateDirectories: true)
-        try LocalModelManager.unzip(fileAt: zipURL, to: outDir)
+        try LocalModelManager.unzip(fileAt: tmpDownloadURL, to: outDir)
         let extracted = try String(contentsOf: outDir.appending(path: "hello.txt"), encoding: .utf8)
         #expect(extracted == "QuickCover")
+
+        let nerRemote = try #require(LocalModelSlot.chinesePIINER.remotePack)
+        #expect(nerRemote.fileName == "QuickCoverChineseNER-pack.zip")
+        #expect(nerRemote.expectedSHA256 == "ef0b1d04c852f149085228902fd72f344c45c18993ad86e59bb5b36b935e1d8c")
+        #expect(nerRemote.url.absoluteString.hasSuffix("/QuickCoverChineseNER-pack.zip"))
     }
 
     @Test
@@ -401,6 +412,18 @@ struct PrivacyUpgradeTests {
                 "engine.builtinSectionTitle",
                 "privacy.dictionarySectionTitle",
                 "engine.detail.specsHeader",
+                "engine.nerAvailableSubtitle",
+                "engine.statusDownloadable",
+                "engine.statusDownloading",
+                "engine.detail.downloadButton",
+                "engine.detail.redownloadButton",
+                "engine.detail.downloading",
+                "engine.detail.verifyingAndCompiling",
+                "engine.detail.cancelDownload",
+                "engine.detail.importLocalFallback",
+                "engine.detail.openReleasePage",
+                "engine.detail.nerDownloadFooter",
+                "engine.error.cancelled",
             ] {
                 let val = L10n.text(key, bundle: bundle)
                 #expect(!val.isEmpty && val != key, "Missing \(key) in \(lang)")
@@ -410,6 +433,7 @@ struct PrivacyUpgradeTests {
             "gearshape", "lock.shield.fill", "text.viewfinder", "car.fill",
             "cpu.fill", "rectangle.3.group.fill", "sparkles", "eye.slash.fill",
             "checkmark.shield.fill", "square.and.arrow.down", "trash",
+            "arrow.down.circle.fill", "safari",
         ]
         for sym in settingsSymbols {
             #expect(UIImage(systemName: sym) != nil, "Missing settings symbol \(sym)")
