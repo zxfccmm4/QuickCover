@@ -116,6 +116,52 @@ enum WhatsNewCatalog {
 
     static let releases: [WhatsNewRelease] = [
         WhatsNewRelease(
+            version: "1.3-10",
+            releaseNotesURL: URL(string: "https://github.com/zxfccmm4/QuickCover/releases/tag/v1.3-10")!,
+            features: [
+                WhatsNewFeature(
+                    id: "v1_3_10-frames",
+                    systemImage: "sparkles.rectangle.stack",
+                    accent: .indigo,
+                    titleKey: "whatsnew.v1_3_10.frames.title",
+                    descriptionKey: "whatsnew.v1_3_10.frames.body",
+                    platform: .all
+                ),
+                WhatsNewFeature(
+                    id: "v1_3_10-slicer",
+                    systemImage: "rectangle.split.1x2.fill",
+                    accent: .orange,
+                    titleKey: "whatsnew.v1_3_10.slicer.title",
+                    descriptionKey: "whatsnew.v1_3_10.slicer.body",
+                    platform: .all
+                ),
+                WhatsNewFeature(
+                    id: "v1_3_10-backdrop",
+                    systemImage: "wand.and.rays",
+                    accent: .purple,
+                    titleKey: "whatsnew.v1_3_10.backdrop.title",
+                    descriptionKey: "whatsnew.v1_3_10.backdrop.body",
+                    platform: .all
+                ),
+                WhatsNewFeature(
+                    id: "v1_3_10-formats",
+                    systemImage: "doc.richtext",
+                    accent: .teal,
+                    titleKey: "whatsnew.v1_3_10.formats.title",
+                    descriptionKey: "whatsnew.v1_3_10.formats.body",
+                    platform: .all
+                ),
+                WhatsNewFeature(
+                    id: "v1_3_10-workflow",
+                    systemImage: "doc.on.doc",
+                    accent: .green,
+                    titleKey: "whatsnew.v1_3_10.workflow.title",
+                    descriptionKey: "whatsnew.v1_3_10.workflow.body",
+                    platform: .all
+                ),
+            ]
+        ),
+        WhatsNewRelease(
             version: "1.2-7",
             releaseNotesURL: URL(string: "https://github.com/zxfccmm4/QuickCover/releases/tag/v1.2-7")!,
             features: [

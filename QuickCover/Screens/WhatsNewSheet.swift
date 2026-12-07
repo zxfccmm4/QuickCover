@@ -339,7 +339,7 @@ private struct WhatsNewFeatureRow: View {
     WhatsNewSheet(
         presentation: WhatsNewPresentation(
             release: WhatsNewCatalog.releases[0],
-            displayVersion: "1.1 (6)",
+            displayVersion: "1.3 (10)",
             mode: .automatic
         ),
         onContinue: {}
@@ -351,7 +351,7 @@ private struct WhatsNewFeatureRow: View {
     WhatsNewSheet(
         presentation: WhatsNewPresentation(
             release: WhatsNewCatalog.releases[0],
-            displayVersion: "1.1 (6)",
+            displayVersion: "1.3 (10)",
             mode: .manual
         ),
         onContinue: {}

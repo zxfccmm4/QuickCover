@@ -27,10 +27,15 @@ struct WhatsNewTests {
         #expect(exact?.version == "1.0-4")
         #expect(exact?.releaseNotesURL.absoluteString.hasSuffix("/v1.0-4") == true)
 
-        let latestExact = WhatsNewCatalog.release(forVersion: "1.1", build: "6")
-        #expect(latestExact?.version == "1.1-6")
-        #expect(latestExact?.releaseNotesURL.absoluteString.hasSuffix("/v1.1-6") == true)
+        let latestExact = WhatsNewCatalog.release(forVersion: "1.3", build: "10")
+        #expect(latestExact?.version == "1.3-10")
+        #expect(latestExact?.releaseNotesURL.absoluteString.hasSuffix("/v1.3-10") == true)
         #expect(latestExact?.features(for: .mobile).count == 5)
+
+        let v1_1Exact = WhatsNewCatalog.release(forVersion: "1.1", build: "6")
+        #expect(v1_1Exact?.version == "1.1-6")
+        #expect(v1_1Exact?.releaseNotesURL.absoluteString.hasSuffix("/v1.1-6") == true)
+        #expect(v1_1Exact?.features(for: .mobile).count == 5)
 
         // Unknown future release falls back to the newest catalog entry.
         let fallback = WhatsNewCatalog.release(forVersion: "2.4.1", build: "99")
