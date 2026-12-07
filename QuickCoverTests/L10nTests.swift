@@ -138,7 +138,9 @@ struct L10nTests {
             "iphone.and.arrow.forward.inward",
             "rectangle.portrait", "rotate.left", "rotate.right", "cube", "cube.fill",
             "textformat.size", "rectangle.bottomthird.inset.filled", "rectangle.topthird.inset.filled",
-            "rectangle.on.rectangle.angled",
+            "rectangle.on.rectangle.angled", "macwindow", "rectangle.portrait.on.rectangle.portrait.angled",
+            "wand.and.rays", "rectangle.split.1x2", "rectangle.split.1x2.fill", "doc.richtext", "trash.slash.fill",
+            "eye.slash.fill",
         ]
         for name in names {
             #expect(UIImage(systemName: name) != nil, "\(name)")

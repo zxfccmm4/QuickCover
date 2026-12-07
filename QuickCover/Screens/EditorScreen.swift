@@ -22,6 +22,7 @@ struct EditorScreen: View {
     @State private var aiToastTask: Task<Void, Never>?
     @State private var candidateBannerDismissed = false
     @State private var dictionaryShown = false
+    @State private var quickExportFeedbackCount = 0
 
     private var isFinding: Bool { model.recognition == .running }
     private var enabledCount: Int { model.enabledItems.count }
@@ -314,13 +315,39 @@ struct EditorScreen: View {
             ToolbarSpacer(.flexible, placement: .bottomBar)
 
             ToolbarItem(placement: .bottomBar) {
-                Button {
-                    shell.showExport()
+                Menu {
+                    Button {
+                        runQuickExport(action: .copyPlain)
+                    } label: {
+                        Label("export.quickCopy", systemImage: "doc.on.doc")
+                    }
+
+                    Button {
+                        runQuickExport(action: .savePlain)
+                    } label: {
+                        Label("export.quickSave", systemImage: "square.and.arrow.down")
+                    }
+
+                    Button {
+                        runQuickExport(action: .copySmartFrame)
+                    } label: {
+                        Label("export.quickSmartFrameCopy", systemImage: "sparkles.rectangle.stack")
+                    }
+
+                    Divider()
+
+                    Button {
+                        shell.showExport()
+                    } label: {
+                        Label("export.openStudio", systemImage: "slider.horizontal.3")
+                    }
                 } label: {
                     Text("4.9.1")
                         .fontWeight(.semibold)
                         .foregroundStyle(.white)
                         .padding(.horizontal, 4)
+                } primaryAction: {
+                    shell.showExport()
                 }
                 .buttonStyle(.glassProminent)
                 .tint(Theme.accentButton)
@@ -367,6 +394,7 @@ struct EditorScreen: View {
         .onDisappear {
             aiToastTask?.cancel()
         }
+        .sensoryFeedback(.success, trigger: quickExportFeedbackCount)
     }
 
     // MARK: - Top-Center Live Studio HUD Pill
@@ -490,6 +518,38 @@ struct EditorScreen: View {
                 L10n.text("ai.resultNone")
             }
             showAIToast(message)
+        }
+    }
+
+    private enum QuickExportAction {
+        case copyPlain
+        case savePlain
+        case copySmartFrame
+    }
+
+    private func runQuickExport(action: QuickExportAction) {
+        Task { @MainActor in
+            do {
+                switch action {
+                case .copyPlain:
+                    let res = try await model.quickExport(smartFrame: false, preferPNGForPasteboard: true)
+                    ExportActions.copy(res.data, fileType: res.fileType)
+                    quickExportFeedbackCount += 1
+                    showAIToast(L10n.text("6.4.4"))
+                case .savePlain:
+                    let res = try await model.quickExport(smartFrame: false, preferPNGForPasteboard: false)
+                    try await ExportActions.saveToPhotos(res.data)
+                    quickExportFeedbackCount += 1
+                    showAIToast(L10n.text("6.4.1"))
+                case .copySmartFrame:
+                    let res = try await model.quickExport(smartFrame: true, preferPNGForPasteboard: true)
+                    ExportActions.copy(res.data, fileType: res.fileType)
+                    quickExportFeedbackCount += 1
+                    showAIToast(L10n.text("export.toastSmartFrameCopied"))
+                }
+            } catch {
+                showAIToast(L10n.text("6.4.2"))
+            }
         }
     }
 

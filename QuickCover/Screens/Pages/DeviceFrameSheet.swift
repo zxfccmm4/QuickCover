@@ -37,7 +37,6 @@ struct PlatformAspectBadgeView: View {
                         let w = s.width, h = s.height
                         let ox = offset.width, oy = offset.height
                         var p = Path()
-                        // Vertical stem + lower loop + curved top flag forming the iconic "d" musical note
                         p.move(to: CGPoint(x: w * 0.56 + ox, y: h * 0.21 + oy))
                         p.addLine(to: CGPoint(x: w * 0.56 + ox, y: h * 0.62 + oy))
                         p.addArc(
@@ -72,7 +71,6 @@ struct PlatformAspectBadgeView: View {
                 )
                 Canvas { ctx, s in
                     let w = s.width, h = s.height
-                    // Back bubble (top-left)
                     let backRect = CGRect(x: w * 0.17, y: h * 0.23, width: w * 0.46, height: h * 0.37)
                     ctx.fill(Path(ellipseIn: backRect), with: .color(.white))
                     var backTail = Path()
@@ -82,7 +80,6 @@ struct PlatformAspectBadgeView: View {
                     backTail.closeSubpath()
                     ctx.fill(backTail, with: .color(.white))
 
-                    // Subtle separator stroke + front bubble (bottom-right)
                     let frontRect = CGRect(x: w * 0.40, y: h * 0.40, width: w * 0.43, height: h * 0.34)
                     ctx.fill(Path(ellipseIn: frontRect.insetBy(dx: -w * 0.025, dy: -w * 0.025)),
                              with: .color(Color(red: 0.05, green: 0.72, blue: 0.36)))
@@ -94,7 +91,6 @@ struct PlatformAspectBadgeView: View {
                     frontTail.closeSubpath()
                     ctx.fill(frontTail, with: .color(.white))
 
-                    // Classic twin eyes in both bubbles
                     let green = Color(red: 0.04, green: 0.69, blue: 0.34)
                     let eyeR = w * 0.036
                     for cx in [w * 0.33, w * 0.47] {
@@ -116,7 +112,6 @@ struct PlatformAspectBadgeView: View {
                 )
                 Canvas { ctx, s in
                     let w = s.width, h = s.height
-                    // Slanted antennae
                     var ant = Path()
                     ant.move(to: CGPoint(x: w * 0.32, y: h * 0.21))
                     ant.addLine(to: CGPoint(x: w * 0.44, y: h * 0.34))
@@ -124,25 +119,17 @@ struct PlatformAspectBadgeView: View {
                     ant.addLine(to: CGPoint(x: w * 0.56, y: h * 0.34))
                     ctx.stroke(ant, with: .color(.white), style: StrokeStyle(lineWidth: w * 0.072, lineCap: .round))
 
-                    // Little TV white outer body & pink screen cutout
                     let tvRect = CGRect(x: w * 0.19, y: h * 0.33, width: w * 0.62, height: h * 0.43)
                     ctx.stroke(Path(roundedRect: tvRect, cornerRadius: w * 0.11), with: .color(.white), lineWidth: w * 0.075)
 
-                    // Expressive slanted eyes + tiny legs
                     var details = Path()
                     details.move(to: CGPoint(x: w * 0.34, y: h * 0.50))
                     details.addLine(to: CGPoint(x: w * 0.43, y: h * 0.54))
                     details.move(to: CGPoint(x: w * 0.66, y: h * 0.50))
                     details.addLine(to: CGPoint(x: w * 0.57, y: h * 0.54))
-                    // Small w mouth
                     details.move(to: CGPoint(x: w * 0.43, y: h * 0.62))
                     details.addQuadCurve(to: CGPoint(x: w * 0.50, y: h * 0.62), control: CGPoint(x: w * 0.465, y: h * 0.66))
                     details.addQuadCurve(to: CGPoint(x: w * 0.57, y: h * 0.62), control: CGPoint(x: w * 0.535, y: h * 0.66))
-                    // Feet
-                    details.move(to: CGPoint(x: w * 0.32, y: h * 0.77))
-                    details.addLine(to: CGPoint(x: w * 0.30, y: h * 0.82))
-                    details.move(to: CGPoint(x: w * 0.68, y: h * 0.77))
-                    details.addLine(to: CGPoint(x: w * 0.70, y: h * 0.82))
                     ctx.stroke(details, with: .color(.white), style: StrokeStyle(lineWidth: w * 0.058, lineCap: .round, lineJoin: .round))
                 }
 
@@ -190,7 +177,6 @@ struct PlatformAspectBadgeView: View {
                 shape.fill(Color.black)
                 Canvas { ctx, s in
                     let w = s.width, h = s.height
-                    // Official X geometric mark: hollow double-stroke '\' ribbon + thin solid '/' slash
                     var ribbon = Path()
                     ribbon.move(to: CGPoint(x: w * 0.24, y: h * 0.22))
                     ribbon.addLine(to: CGPoint(x: w * 0.36, y: h * 0.22))
@@ -217,7 +203,6 @@ struct PlatformAspectBadgeView: View {
                     let w = s.width, h = s.height
                     let stroke = StrokeStyle(lineWidth: w * 0.088, lineCap: .round, lineJoin: .round)
                     var bars = Path()
-                    // App Store interlocking 3-bar stylized "A"
                     bars.move(to: CGPoint(x: w * 0.50, y: h * 0.23))
                     bars.addLine(to: CGPoint(x: w * 0.25, y: h * 0.72))
                     bars.move(to: CGPoint(x: w * 0.44, y: h * 0.23))
@@ -244,22 +229,578 @@ struct PlatformAspectBadgeView: View {
             }
         }
         .frame(width: size, height: size)
-        .overlay(
-            shape.stroke(Color.white.opacity(0.16), lineWidth: 0.5)
-        )
+        .overlay(shape.stroke(Color.white.opacity(0.16), lineWidth: 0.5))
     }
 }
 
-// MARK: - Modular Reusable Studio Panels (Used Inline on ExportScreen & DeviceFrameStudioView)
+// MARK: - Studio Tab 1: Unified Frame Paradigm Selector (None / Smart / Glass Card / Window / Apple Hardware)
 
-/// Self-contained Backdrop panel supporting Solid Palette + Hue Strip + ColorPicker, Multi-stop Custom
-/// Gradient Synthesizer, Custom Background Photo Picker with Blur/Dim, and Ambient Blur — with or without hardware frame.
+struct StudioDeviceFramePanel: View {
+    @Environment(EditorModel.self) private var model
+    @Environment(\.colorScheme) private var colorScheme
+
+    var onSelectionFeedback: () -> Void
+    var onJumpToBackdrop: (() -> Void)? = nil
+
+    private var frame: DeviceFrameOptions { model.deviceFrame }
+
+    private var smartMatchedTarget: ResolvedFrameTarget {
+        DeviceFrameRenderer.smartMatch(for: model.size)
+    }
+
+    private var effectiveIPhoneActive: Bool {
+        switch frame.resolvedTarget(for: model.size) {
+        case .hardware(let hw): hw.category == .iPhone
+        default: false
+        }
+    }
+
+    private var effectiveRotatableMobile: Bool {
+        switch frame.resolvedTarget(for: model.size) {
+        case .hardware(let hw): hw.category == .iPhone || hw.category == .iPad
+        default: false
+        }
+    }
+
+    var body: some View {
+        let cardShape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        VStack(spacing: 12) {
+            // 1. Top Paradigm Strip: 无壳 · 智能匹配 · 玻璃卡片 · 窗口顶栏 · Apple 真机
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(FrameMode.allCases) { mode in
+                        paradigmCard(for: mode)
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+
+            // 2. Contextual Detail Inspector for Active Frame Mode
+            switch frame.frameMode {
+            case .none:
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 10) {
+                        IconTile(
+                            systemImage: "sparkles.rectangle.stack",
+                            ground: Theme.accent.opacity(colorScheme == .dark ? 0.22 : 0.12),
+                            tint: Theme.accent
+                        )
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("frame.noneTitle")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Theme.body)
+                            Text("frame.framelessHint")
+                                .font(.caption)
+                                .foregroundStyle(Theme.secondaryLabel)
+                        }
+                        Spacer(minLength: 0)
+                    }
+
+                    HStack(spacing: 8) {
+                        Button {
+                            var next = model.deviceFrame
+                            next.model = nil
+                            next.frameMode = .smart
+                            next.showsBackground = true
+                            model.deviceFrame = next
+                            onSelectionFeedback()
+                        } label: {
+                            Label("frame.mode.smart", systemImage: "sparkles")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .frame(maxWidth: .infinity, minHeight: 42)
+                                .background(Capsule().fill(Theme.accentButton))
+                        }
+                        .buttonStyle(PressStyle(scale: 0.96))
+
+                        if let onJumpToBackdrop {
+                            Button {
+                                onJumpToBackdrop()
+                            } label: {
+                                Label("export.customizeBackdrop", systemImage: "paintpalette")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(Theme.body)
+                                    .frame(maxWidth: .infinity, minHeight: 42)
+                                    .background(Capsule().fill(Theme.fill))
+                            }
+                            .buttonStyle(PressStyle(scale: 0.96))
+                        }
+                    }
+                }
+                .padding(14)
+                .background(cardShape.fill(Theme.card))
+                .overlay(cardShape.stroke(Theme.cardBorder(for: colorScheme), lineWidth: 0.5))
+
+            case .smart:
+                smartMatchCard(cardShape: cardShape)
+
+            case .glassCard:
+                glassCardInspector(cardShape: cardShape)
+
+            case .windowChrome:
+                windowChromeInspector(cardShape: cardShape)
+
+            case .hardware:
+                appleHardwareInspector(cardShape: cardShape)
+            }
+
+            // 3. iPhone Status Bar Normalization (`9:41`) & Dynamic Island Controls when iPhone is active
+            if effectiveIPhoneActive {
+                iPhoneDetailsCard(cardShape: cardShape)
+            } else if effectiveRotatableMobile {
+                orientationCard(cardShape: cardShape)
+            }
+        }
+    }
+
+    private func paradigmCard(for mode: FrameMode) -> some View {
+        let selected = frame.frameMode == mode
+        let shape = RoundedRectangle(cornerRadius: 15, style: .continuous)
+        return Button {
+            withAnimation(.snappy(duration: 0.22)) {
+                var next = model.deviceFrame
+                switch mode {
+                case .none:
+                    next.model = nil
+                    next.frameMode = .none
+                case .smart:
+                    next.model = nil
+                    next.frameMode = .smart
+                    if !next.showsBackground && !next.enableFramelessBackdrop {
+                        next.showsBackground = true
+                    }
+                case .glassCard:
+                    next.model = nil
+                    next.frameMode = .glassCard
+                    next.showsBackground = true
+                case .windowChrome:
+                    next.model = nil
+                    next.frameMode = .windowChrome
+                    next.showsBackground = true
+                case .hardware:
+                    if next.model == nil {
+                        if case .hardware(let autoModel) = smartMatchedTarget {
+                            next.model = autoModel
+                        } else {
+                            next.model = .iPhonePro
+                        }
+                    }
+                    next.frameMode = .hardware
+                    next.finish = next.resolvedFinish
+                }
+                model.deviceFrame = next
+            }
+            onSelectionFeedback()
+        } label: {
+            VStack(spacing: 5) {
+                Image(systemName: mode.systemImage)
+                    .font(.system(size: 17, weight: selected ? .semibold : .medium))
+                    .frame(height: 22)
+                Text(LocalizedStringKey(mode.titleKey))
+                    .font(.caption.weight(selected ? .semibold : .medium))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(selected ? .white : Theme.body)
+            .frame(minWidth: 78)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 10)
+            .background(shape.fill(selected ? Theme.accentButton : Theme.card))
+            .overlay(
+                shape.stroke(
+                    selected ? Theme.accentButton : Theme.cardBorder(for: colorScheme),
+                    lineWidth: selected ? 1 : 0.5
+                )
+            )
+        }
+        .buttonStyle(PressStyle(scale: 0.95))
+    }
+
+    @ViewBuilder
+    private func smartMatchCard(cardShape: RoundedRectangle) -> some View {
+        let matchedLabel: String = switch smartMatchedTarget {
+        case .hardware(let hw): hw.displayName
+        case .windowChrome: L10n.text("frame.mode.windowChrome")
+        case .glassCard, .none: L10n.text("frame.mode.glassCard")
+        }
+
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                IconTile(
+                    systemImage: "sparkles",
+                    ground: Theme.accent.opacity(colorScheme == .dark ? 0.22 : 0.12),
+                    tint: Theme.accent
+                )
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text("frame.smartMatchedTitle")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.body)
+                        Text(verbatim: matchedLabel)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Theme.accent)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 2)
+                            .background(Capsule().fill(Theme.accent.opacity(0.14)))
+                    }
+                    Text("frame.smartMatchedSub")
+                        .font(.caption)
+                        .foregroundStyle(Theme.secondaryLabel)
+                }
+                Spacer(minLength: 0)
+            }
+
+            if case .hardware(let hw) = smartMatchedTarget, hw.availableFinishes.count > 1 {
+                Divider()
+                finishSelectorRow(finishes: hw.availableFinishes, targetModel: hw)
+            }
+        }
+        .padding(14)
+        .background(cardShape.fill(Theme.card))
+        .overlay(cardShape.stroke(Theme.cardBorder(for: colorScheme), lineWidth: 0.5))
+    }
+
+    @ViewBuilder
+    private func glassCardInspector(cardShape: RoundedRectangle) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Label("frame.cornerRadius", systemImage: "square.on.square")
+                        .font(.subheadline)
+                    Spacer()
+                    Text(verbatim: "\(Int((frame.framelessCornerRadius * 100).rounded()))%")
+                        .font(.footnote.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(Theme.secondaryLabel)
+                        .contentTransition(.numericText())
+                }
+                Slider(
+                    value: Binding(
+                        get: { model.deviceFrame.framelessCornerRadius },
+                        set: { model.deviceFrame.framelessCornerRadius = $0 }
+                    ),
+                    in: 0.00...0.12,
+                    step: 0.005
+                )
+                .tint(Theme.accent)
+            }
+
+            Divider()
+
+            shadowIntensityRow
+        }
+        .padding(14)
+        .background(cardShape.fill(Theme.card))
+        .overlay(cardShape.stroke(Theme.cardBorder(for: colorScheme), lineWidth: 0.5))
+    }
+
+    @ViewBuilder
+    private func windowChromeInspector(cardShape: RoundedRectangle) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("frame.winStyleTitle")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Theme.secondaryLabel)
+
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                ForEach(WindowChromeStyle.allCases) { style in
+                    let isSel = frame.windowStyle == style
+                    Button {
+                        model.deviceFrame.windowStyle = style
+                        onSelectionFeedback()
+                    } label: {
+                        HStack(spacing: 6) {
+                            HStack(spacing: 3) {
+                                Circle().fill(Color(red: 1, green: 0.37, blue: 0.34)).frame(width: 6, height: 6)
+                                Circle().fill(Color(red: 1, green: 0.74, blue: 0.18)).frame(width: 6, height: 6)
+                                Circle().fill(Color(red: 0.15, green: 0.79, blue: 0.25)).frame(width: 6, height: 6)
+                            }
+                            Text(LocalizedStringKey(style.titleKey))
+                                .font(.caption.weight(isSel ? .semibold : .medium))
+                                .foregroundStyle(isSel ? Theme.accent : Theme.body)
+                                .lineLimit(1)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 10)
+                        .background(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(isSel ? Theme.accent.opacity(colorScheme == .dark ? 0.22 : 0.11) : Theme.fill)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .strokeBorder(isSel ? Theme.accent : Theme.cardBorder(for: colorScheme), lineWidth: isSel ? 1.5 : 0.5)
+                        )
+                    }
+                    .buttonStyle(PressStyle(scale: 0.96))
+                }
+            }
+
+            TextField(
+                frame.windowStyle.showsAddressPill ? "frame.winURLPlaceholder" : "frame.winTitlePlaceholder",
+                text: Binding(
+                    get: { model.deviceFrame.windowTitle },
+                    set: { model.deviceFrame.windowTitle = $0 }
+                )
+            )
+            .textFieldStyle(.roundedBorder)
+            .submitLabel(.done)
+        }
+        .padding(14)
+        .background(cardShape.fill(Theme.card))
+        .overlay(cardShape.stroke(Theme.cardBorder(for: colorScheme), lineWidth: 0.5))
+    }
+
+    @ViewBuilder
+    private func appleHardwareInspector(cardShape: RoundedRectangle) -> some View {
+        let activeCategory = frame.model?.category ?? .iPhone
+        VStack(alignment: .leading, spacing: 10) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(DeviceCategory.allCases.filter { $0 != .none }) { category in
+                        let selected = activeCategory == category
+                        Button {
+                            var next = model.deviceFrame
+                            next.model = category.models.first
+                            next.frameMode = .hardware
+                            next.finish = next.resolvedFinish
+                            model.deviceFrame = next
+                            onSelectionFeedback()
+                        } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: category.systemImage)
+                                    .font(.caption.weight(.semibold))
+                                Text(LocalizedStringKey(category.titleKey))
+                                    .font(.caption.weight(.semibold))
+                            }
+                            .foregroundStyle(selected ? .white : Theme.body)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(Capsule().fill(selected ? Theme.accentButton : Theme.fill))
+                        }
+                        .buttonStyle(PressStyle(scale: 0.95))
+                    }
+                }
+            }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(activeCategory.models) { deviceModel in
+                        modelCard(for: deviceModel)
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+
+            if let selectedModel = frame.model, selectedModel.availableFinishes.count > 1 {
+                Divider()
+                finishSelectorRow(finishes: selectedModel.availableFinishes, targetModel: selectedModel)
+            }
+        }
+        .padding(14)
+        .background(cardShape.fill(Theme.card))
+        .overlay(cardShape.stroke(Theme.cardBorder(for: colorScheme), lineWidth: 0.5))
+    }
+
+    @ViewBuilder
+    private func iPhoneDetailsCard(cardShape: RoundedRectangle) -> some View {
+        VStack(spacing: 10) {
+            Toggle(isOn: Binding(
+                get: { model.deviceFrame.statusBarMode == .clean941 },
+                set: { enabled in
+                    model.deviceFrame.statusBarMode = enabled ? .clean941 : .original
+                    onSelectionFeedback()
+                }
+            )) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("frame.cleanStatusBar")
+                        .font(.subheadline)
+                    Text("frame.cleanStatusBarSub")
+                        .font(.caption2)
+                        .foregroundStyle(Theme.secondaryLabel)
+                }
+            }
+            .tint(Theme.accent)
+
+            Divider()
+
+            HStack {
+                Text("frame.islandTitle")
+                    .font(.subheadline)
+                Spacer(minLength: 8)
+                Picker("frame.islandTitle", selection: Binding(
+                    get: { model.deviceFrame.dynamicIslandMode },
+                    set: {
+                        model.deviceFrame.dynamicIslandMode = $0
+                        onSelectionFeedback()
+                    }
+                )) {
+                    ForEach(DynamicIslandMode.allCases) { mode in
+                        Text(LocalizedStringKey(mode.titleKey)).tag(mode)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(maxWidth: 185)
+            }
+
+            Divider()
+
+            orientationRow
+        }
+        .padding(14)
+        .background(cardShape.fill(Theme.card))
+        .overlay(cardShape.stroke(Theme.cardBorder(for: colorScheme), lineWidth: 0.5))
+    }
+
+    @ViewBuilder
+    private func orientationCard(cardShape: RoundedRectangle) -> some View {
+        orientationRow
+            .padding(14)
+            .background(cardShape.fill(Theme.card))
+            .overlay(cardShape.stroke(Theme.cardBorder(for: colorScheme), lineWidth: 0.5))
+    }
+
+    private var orientationRow: some View {
+        HStack {
+            Text("frame.orientationTitle")
+                .font(.subheadline)
+            Spacer(minLength: 8)
+            Picker("frame.orientationTitle", selection: Binding(
+                get: { model.deviceFrame.orientation },
+                set: {
+                    model.deviceFrame.orientation = $0
+                    onSelectionFeedback()
+                }
+            )) {
+                ForEach(DeviceOrientationMode.allCases) { mode in
+                    Text(LocalizedStringKey(mode.titleKey)).tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .frame(maxWidth: 185)
+        }
+    }
+
+    private var shadowIntensityRow: some View {
+        HStack {
+            Label("frame.showsShadow", systemImage: "shadow")
+                .font(.subheadline)
+            Spacer(minLength: 8)
+            Picker("frame.showsShadow", selection: Binding(
+                get: { model.deviceFrame.shadowIntensity },
+                set: {
+                    model.deviceFrame.shadowIntensity = $0
+                    onSelectionFeedback()
+                }
+            )) {
+                ForEach(ShadowIntensity.allCases) { level in
+                    Text(LocalizedStringKey(level.titleKey)).tag(level)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .frame(maxWidth: 205)
+        }
+    }
+
+    @ViewBuilder
+    private func finishSelectorRow(finishes: [DeviceFinish], targetModel: AppleDeviceModel) -> some View {
+        let currentFinish = frame.resolvedFinish(for: targetModel)
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 12) {
+                ForEach(finishes) { finish in
+                    let isSelected = currentFinish == finish
+                    Button {
+                        model.deviceFrame.finish = finish
+                        onSelectionFeedback()
+                    } label: {
+                        VStack(spacing: 4) {
+                            ZStack {
+                                Circle()
+                                    .fill(Color(cgColor: finish.cgColor))
+                                    .frame(width: 26, height: 26)
+                                    .overlay(Circle().strokeBorder(Color.primary.opacity(0.18), lineWidth: 0.75))
+                                if isSelected {
+                                    Circle()
+                                        .strokeBorder(Theme.accent, lineWidth: 2)
+                                        .frame(width: 34, height: 34)
+                                }
+                            }
+                            .frame(width: 36, height: 36)
+
+                            Text(LocalizedStringKey(finish.titleKey))
+                                .font(.caption2.weight(isSelected ? .semibold : .regular))
+                                .foregroundStyle(isSelected ? Theme.accent : Theme.secondaryLabel)
+                                .lineLimit(1)
+                        }
+                        .frame(minWidth: 48)
+                    }
+                    .buttonStyle(PressStyle(scale: 0.94))
+                }
+            }
+            .padding(.vertical, 2)
+        }
+    }
+
+    private func modelCard(for deviceModel: AppleDeviceModel) -> some View {
+        let isSelected = frame.model == deviceModel
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        return Button {
+            var next = model.deviceFrame
+            next.model = deviceModel
+            next.frameMode = .hardware
+            next.finish = next.resolvedFinish
+            model.deviceFrame = next
+            onSelectionFeedback()
+        } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Image(systemName: deviceModel.systemImage)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(isSelected ? Theme.accent : Theme.secondaryLabel)
+                    Spacer(minLength: 4)
+                    if isSelected {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(Theme.accent)
+                    }
+                }
+
+                Text(verbatim: deviceModel.displayName)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(isSelected ? Theme.accent : Theme.body)
+                    .lineLimit(1)
+
+                Text(verbatim: deviceModel.specTag)
+                    .font(.caption2)
+                    .foregroundStyle(Theme.secondaryLabel)
+                    .lineLimit(1)
+            }
+            .frame(minWidth: 140, alignment: .leading)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .background(shape.fill(isSelected ? Theme.accent.opacity(colorScheme == .dark ? 0.22 : 0.11) : Theme.fill))
+            .overlay(
+                shape.strokeBorder(
+                    isSelected ? Theme.accent : Theme.cardBorder(for: colorScheme),
+                    lineWidth: isSelected ? 1.6 : 0.5
+                )
+            )
+        }
+        .buttonStyle(PressStyle(scale: 0.96))
+    }
+}
+
+// MARK: - Studio Tab 2: Unified Backdrop, Aspect Ratio, Padding & Showcase Layout
+
 struct StudioBackdropPanel: View {
     @Environment(EditorModel.self) private var model
     @Environment(\.colorScheme) private var colorScheme
 
     var onSelectionFeedback: () -> Void
+    var showsAspectSection: Bool = true
+    var showsLayoutSection: Bool = true
 
+    @State private var aspectCategory: ExportAspectCategory = .all
     @State private var pickedBackdropItem: PhotosPickerItem?
     @State private var isLoadingPhoto = false
     @State private var recipeCursor = 0
@@ -269,6 +810,10 @@ struct StudioBackdropPanel: View {
 
     private var hasActiveBackdrop: Bool {
         frame.isStudioCanvasActive && frame.showsBackground
+    }
+
+    private var visibleAspectPresets: [ExportAspectRatio] {
+        ExportAspectRatio.presets(in: aspectCategory)
     }
 
     private var customBackgroundColorBinding: Binding<Color> {
@@ -283,7 +828,7 @@ struct StudioBackdropPanel: View {
                     next.solidBackgroundColor = rgb
                     next.backdropKind = .solidColor
                     next.showsBackground = true
-                    if next.model == nil { next.enableFramelessBackdrop = true }
+                    if !next.isActive { next.enableFramelessBackdrop = true }
                     model.deviceFrame = next
                 }
             }
@@ -292,10 +837,7 @@ struct StudioBackdropPanel: View {
 
     private var gradStartBinding: Binding<Color> {
         Binding(
-            get: {
-                let c = frame.customGradientStart
-                return Color(red: c.red, green: c.green, blue: c.blue)
-            },
+            get: { Color(red: frame.customGradientStart.red, green: frame.customGradientStart.green, blue: frame.customGradientStart.blue) },
             set: { newColor in
                 if let rgb = CustomColorRGB(cgColor: UIColor(newColor).cgColor) {
                     var next = model.deviceFrame
@@ -303,7 +845,7 @@ struct StudioBackdropPanel: View {
                     next.usesCustomGradient = true
                     next.backdropKind = .gradient
                     next.showsBackground = true
-                    if next.model == nil { next.enableFramelessBackdrop = true }
+                    if !next.isActive { next.enableFramelessBackdrop = true }
                     model.deviceFrame = next
                 }
             }
@@ -323,7 +865,7 @@ struct StudioBackdropPanel: View {
                     next.usesCustomGradient = true
                     next.backdropKind = .gradient
                     next.showsBackground = true
-                    if next.model == nil { next.enableFramelessBackdrop = true }
+                    if !next.isActive { next.enableFramelessBackdrop = true }
                     model.deviceFrame = next
                 }
             }
@@ -332,10 +874,7 @@ struct StudioBackdropPanel: View {
 
     private var gradEndBinding: Binding<Color> {
         Binding(
-            get: {
-                let c = frame.customGradientEnd
-                return Color(red: c.red, green: c.green, blue: c.blue)
-            },
+            get: { Color(red: frame.customGradientEnd.red, green: frame.customGradientEnd.green, blue: frame.customGradientEnd.blue) },
             set: { newColor in
                 if let rgb = CustomColorRGB(cgColor: UIColor(newColor).cgColor) {
                     var next = model.deviceFrame
@@ -343,7 +882,7 @@ struct StudioBackdropPanel: View {
                     next.usesCustomGradient = true
                     next.backdropKind = .gradient
                     next.showsBackground = true
-                    if next.model == nil { next.enableFramelessBackdrop = true }
+                    if !next.isActive { next.enableFramelessBackdrop = true }
                     model.deviceFrame = next
                 }
             }
@@ -353,7 +892,12 @@ struct StudioBackdropPanel: View {
     var body: some View {
         let cardShape = RoundedRectangle(cornerRadius: 18, style: .continuous)
         VStack(spacing: 12) {
-            // 1. Backdrop Kind & Off/Transparent Strip (always accessible with or without device frame)
+            // 1. Unified Aspect Ratio Section (Social / App Store / Standard)
+            if showsAspectSection {
+                aspectRatioCard(cardShape: cardShape)
+            }
+
+            // 2. Studio Backdrop Engine Strip (无/透明 · 智能主色 · 高斯模糊 · 渐变 · 纯色 · 图片)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     Button {
@@ -390,7 +934,7 @@ struct StudioBackdropPanel: View {
                                 var next = model.deviceFrame
                                 next.backdropKind = kind
                                 next.showsBackground = true
-                                if next.model == nil { next.enableFramelessBackdrop = true }
+                                if !next.isActive { next.enableFramelessBackdrop = true }
                                 model.deviceFrame = next
                             }
                             onSelectionFeedback()
@@ -412,28 +956,26 @@ struct StudioBackdropPanel: View {
                 .padding(.vertical, 2)
             }
 
-            if !hasActiveBackdrop {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(frame.isActive ? "frame.transparentHint" : "frame.framelessHint")
-                        .font(.footnote)
-                        .foregroundStyle(Theme.secondaryLabel)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(14)
-                .background(cardShape.fill(Theme.card))
-                .overlay(cardShape.stroke(Theme.cardBorder(for: colorScheme), lineWidth: 0.5))
-            } else {
-                // 2. Backdrop Editor Body for Selected Kind
+            // 3. Active Backdrop Inspector
+            if hasActiveBackdrop {
                 switch frame.backdropKind {
-                case .solidColor:
-                    solidPaletteEditor(cardShape: cardShape)
-                case .gradient:
-                    gradientSynthesizerEditor(cardShape: cardShape)
-                case .customImage:
-                    customImageEditor(cardShape: cardShape)
+                case .adaptiveColor:
+                    VStack(alignment: .leading, spacing: 4) {
+                        Label("frame.bgKind.adaptiveColor", systemImage: "wand.and.rays")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.body)
+                        Text("frame.backdrop.adaptiveColorDesc")
+                            .font(.footnote)
+                            .foregroundStyle(Theme.secondaryLabel)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(14)
+                    .background(cardShape.fill(Theme.card))
+                    .overlay(cardShape.stroke(Theme.cardBorder(for: colorScheme), lineWidth: 0.5))
+
                 case .adaptiveBlur:
-                    VStack(alignment: .leading, spacing: 6) {
-                        Label("frame.bgKind.adaptiveBlur", systemImage: "sparkles")
+                    VStack(alignment: .leading, spacing: 4) {
+                        Label("frame.bgKind.adaptiveBlur", systemImage: "drop.halffull")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Theme.body)
                         Text("frame.backdrop.adaptiveBlurDesc")
@@ -444,7 +986,21 @@ struct StudioBackdropPanel: View {
                     .padding(14)
                     .background(cardShape.fill(Theme.card))
                     .overlay(cardShape.stroke(Theme.cardBorder(for: colorScheme), lineWidth: 0.5))
+
+                case .solidColor:
+                    solidPaletteEditor(cardShape: cardShape)
+
+                case .gradient:
+                    gradientSynthesizerEditor(cardShape: cardShape)
+
+                case .customImage:
+                    customImageEditor(cardShape: cardShape)
                 }
+            }
+
+            // 4. Margin / Scale, Shadow & Showcase Templates
+            if showsLayoutSection && frame.isStudioCanvasActive {
+                StudioLayoutPanel(onSelectionFeedback: onSelectionFeedback)
             }
         }
         .onChange(of: pickedBackdropItem) { _, item in
@@ -461,12 +1017,108 @@ struct StudioBackdropPanel: View {
                     next.customBackgroundImage = CustomBackdropImage(image: cg)
                     next.backdropKind = .customImage
                     next.showsBackground = true
-                    if next.model == nil { next.enableFramelessBackdrop = true }
+                    if !next.isActive { next.enableFramelessBackdrop = true }
                     model.deviceFrame = next
                     onSelectionFeedback()
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private func aspectRatioCard(cardShape: RoundedRectangle) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(ExportAspectCategory.allCases) { cat in
+                        let selected = aspectCategory == cat
+                        Button {
+                            withAnimation(.snappy(duration: 0.20)) {
+                                aspectCategory = cat
+                            }
+                            onSelectionFeedback()
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: cat.systemImage)
+                                    .font(.caption2.weight(.semibold))
+                                Text(LocalizedStringKey(cat.titleKey))
+                                    .font(.caption2.weight(.semibold))
+                            }
+                            .foregroundStyle(selected ? .white : Theme.body)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(Capsule().fill(selected ? Theme.accentButton : Theme.fill))
+                        }
+                        .buttonStyle(PressStyle(scale: 0.95))
+                    }
+                }
+            }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(visibleAspectPresets) { preset in
+                        let selected = model.exportAspectRatio == preset
+                        Button {
+                            withAnimation(.snappy(duration: 0.22)) {
+                                model.exportAspectRatio = preset
+                                if preset != .original && !model.deviceFrame.isStudioCanvasActive && model.exportAspectFit == .fit {
+                                    model.deviceFrame.enableFramelessBackdrop = true
+                                    model.deviceFrame.showsBackground = true
+                                }
+                            }
+                            onSelectionFeedback()
+                        } label: {
+                            VStack(spacing: 6) {
+                                PlatformAspectBadgeView(preset: preset, size: 28)
+                                VStack(spacing: 1) {
+                                    Text(LocalizedStringKey(preset.titleKey))
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundStyle(selected ? .white : Theme.body)
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.85)
+                                    Text(verbatim: preset.ratioBadge ?? "Auto")
+                                        .font(.system(size: 9.5, weight: .medium).monospacedDigit())
+                                        .foregroundStyle(selected ? .white.opacity(0.9) : Theme.secondaryLabel)
+                                }
+                            }
+                            .frame(width: 80, height: 74)
+                            .padding(.horizontal, 4)
+                            .background(
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .fill(selected ? Theme.accentButton : Theme.fill)
+                            )
+                        }
+                        .buttonStyle(PressStyle(scale: 0.95))
+                    }
+                }
+            }
+
+            if model.exportAspectRatio != .original {
+                HStack {
+                    Text("export.fitModeLabel")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(Theme.secondaryLabel)
+                    Spacer()
+                    Picker("", selection: Binding(
+                        get: { model.exportAspectFit },
+                        set: {
+                            model.exportAspectFit = $0
+                            onSelectionFeedback()
+                        }
+                    )) {
+                        ForEach(ExportAspectFitMode.allCases) { fitMode in
+                            Text(LocalizedStringKey(fitMode.titleKey)).tag(fitMode)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .frame(maxWidth: 165)
+                }
+            }
+        }
+        .padding(14)
+        .background(cardShape.fill(Theme.card))
+        .overlay(cardShape.stroke(Theme.cardBorder(for: colorScheme), lineWidth: 0.5))
     }
 
     @ViewBuilder
@@ -485,10 +1137,7 @@ struct StudioBackdropPanel: View {
                     .background(Capsule().fill(Theme.fill))
             }
 
-            LazyVGrid(
-                columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 6),
-                spacing: 10
-            ) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 6), spacing: 10) {
                 ForEach(DeviceFrameOptions.solidSwatches, id: \.self) { swatch in
                     let isSel = frame.solidBackgroundColor == swatch
                     Button {
@@ -496,7 +1145,7 @@ struct StudioBackdropPanel: View {
                         next.solidBackgroundColor = swatch
                         next.backdropKind = .solidColor
                         next.showsBackground = true
-                        if next.model == nil { next.enableFramelessBackdrop = true }
+                        if !next.isActive { next.enableFramelessBackdrop = true }
                         model.deviceFrame = next
                         onSelectionFeedback()
                     } label: {
@@ -517,7 +1166,6 @@ struct StudioBackdropPanel: View {
                 }
             }
 
-            // Quick Continuous Spectrum Hue Strip + Native Full ColorPicker
             HStack(spacing: 12) {
                 GeometryReader { geo in
                     let w = max(geo.size.width, 1)
@@ -550,7 +1198,7 @@ struct StudioBackdropPanel: View {
                                     next.solidBackgroundColor = CustomColorRGB(red: Double(r), green: Double(g), blue: Double(b))
                                     next.backdropKind = .solidColor
                                     next.showsBackground = true
-                                    if next.model == nil { next.enableFramelessBackdrop = true }
+                                    if !next.isActive { next.enableFramelessBackdrop = true }
                                     model.deviceFrame = next
                                 }
                             }
@@ -570,7 +1218,6 @@ struct StudioBackdropPanel: View {
     @ViewBuilder
     private func gradientSynthesizerEditor(cardShape: RoundedRectangle) -> some View {
         VStack(spacing: 10) {
-            // Curated Apple Gradients Row
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
                     ForEach(DeviceGradientPreset.allCases) { preset in
@@ -581,7 +1228,6 @@ struct StudioBackdropPanel: View {
                             next.backdropKind = .gradient
                             next.usesCustomGradient = false
                             next.gradientPreset = preset
-                            // Seed custom gradient pickers cleanly from preset endpoints for seamless further tweaking.
                             if let first = preset.stops.first, let last = preset.stops.last {
                                 next.customGradientStart = CustomColorRGB(red: Double(first.0), green: Double(first.1), blue: Double(first.2))
                                 next.customGradientMid = preset.stops.count >= 3
@@ -619,7 +1265,6 @@ struct StudioBackdropPanel: View {
                 .padding(.vertical, 2)
             }
 
-            // Custom Multi-Stop Gradient Synthesizer Card
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Label("frame.customGradTitle", systemImage: "paintpalette")
@@ -669,23 +1314,12 @@ struct StudioBackdropPanel: View {
                     .buttonStyle(PressStyle(scale: 0.94))
                 }
 
-                // Live Preview Gradient Strip
                 let previewColors = frame.activeGradientStops.map { Color(red: $0.0, green: $0.1, blue: $0.2) }
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: previewColors,
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                    )
+                    .fill(LinearGradient(colors: previewColors, startPoint: .leading, endPoint: .trailing))
                     .frame(height: 18)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .stroke(Color.primary.opacity(0.14), lineWidth: 0.5)
-                    )
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color.primary.opacity(0.14), lineWidth: 0.5))
 
-                // Equal-Width 3-Column Color Stops Row (Start · Optional Mid · End)
                 HStack(spacing: 8) {
                     HStack(spacing: 5) {
                         ColorPicker("", selection: gradStartBinding, supportsOpacity: false)
@@ -758,7 +1392,6 @@ struct StudioBackdropPanel: View {
                     .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.fill))
                 }
 
-                // Direction Chips
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
                         ForEach(GradientDirection.allCases) { dir in
@@ -800,10 +1433,7 @@ struct StudioBackdropPanel: View {
                         .scaledToFill()
                         .frame(width: 60, height: 60)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .stroke(Color.primary.opacity(0.15), lineWidth: 0.5)
-                        )
+                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.primary.opacity(0.15), lineWidth: 0.5))
 
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(spacing: 8) {
@@ -820,7 +1450,7 @@ struct StudioBackdropPanel: View {
                             Button(role: .destructive) {
                                 var next = model.deviceFrame
                                 next.customBackgroundImage = nil
-                                next.backdropKind = .gradient
+                                next.backdropKind = .adaptiveColor
                                 model.deviceFrame = next
                                 onSelectionFeedback()
                             } label: {
@@ -838,7 +1468,6 @@ struct StudioBackdropPanel: View {
                             .font(.caption2.monospacedDigit())
                             .foregroundStyle(Theme.secondaryLabel)
                     }
-
                     Spacer(minLength: 0)
                 }
 
@@ -882,9 +1511,10 @@ struct StudioBackdropPanel: View {
                     .tint(Theme.accent)
                 }
             } else {
+                let loading = isLoadingPhoto
                 PhotosPicker(selection: $pickedBackdropItem, matching: .images) {
                     VStack(spacing: 8) {
-                        if isLoadingPhoto {
+                        if loading {
                             ProgressView()
                         } else {
                             Image(systemName: "photo.badge.plus")
@@ -917,10 +1547,11 @@ struct StudioBackdropPanel: View {
 
     private func iconName(for kind: DeviceBackdropKind) -> String {
         switch kind {
+        case .adaptiveColor: "wand.and.rays"
+        case .adaptiveBlur: "drop.halffull"
         case .gradient: "circle.lefthalf.filled"
         case .solidColor: "paintpalette"
         case .customImage: "photo.on.rectangle"
-        case .adaptiveBlur: "sparkles"
         }
     }
 
@@ -940,262 +1571,8 @@ struct StudioBackdropPanel: View {
     }
 }
 
-/// Self-contained Apple Hardware Category + 2026 Model + Finish selector panel.
-struct StudioDeviceFramePanel: View {
-    @Environment(EditorModel.self) private var model
-    @Environment(\.colorScheme) private var colorScheme
+// MARK: - Studio Layout & Padding Sub-Panel
 
-    var onSelectionFeedback: () -> Void
-    var onJumpToBackdrop: (() -> Void)? = nil
-
-    private var frame: DeviceFrameOptions { model.deviceFrame }
-    private var activeCategory: DeviceCategory { frame.category }
-
-    var body: some View {
-        let cardShape = RoundedRectangle(cornerRadius: 18, style: .continuous)
-        VStack(spacing: 12) {
-            ScrollViewReader { proxy in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(DeviceCategory.allCases) { category in
-                            categoryPill(for: category)
-                                .id(category)
-                        }
-                    }
-                    .padding(.vertical, 2)
-                }
-                .onAppear {
-                    proxy.scrollTo(activeCategory, anchor: .center)
-                }
-                .onChange(of: activeCategory) { _, newCategory in
-                    withAnimation(.snappy(duration: 0.22)) {
-                        proxy.scrollTo(newCategory, anchor: .center)
-                    }
-                }
-            }
-
-            if activeCategory == .none {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 10) {
-                        IconTile(
-                            systemImage: "sparkles.rectangle.stack",
-                            ground: Theme.accent.opacity(colorScheme == .dark ? 0.22 : 0.12),
-                            tint: Theme.accent
-                        )
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("frame.cat.none")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(Theme.body)
-                            Text("frame.framelessHint")
-                                .font(.caption)
-                                .foregroundStyle(Theme.secondaryLabel)
-                        }
-                        Spacer(minLength: 0)
-                    }
-
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach([AppleDeviceModel.iPhone18ProMax, .macBookPro14M6, .iPadPro11M5]) { quickModel in
-                                Button {
-                                    var next = model.deviceFrame
-                                    next.model = quickModel
-                                    next.finish = next.resolvedFinish
-                                    model.deviceFrame = next
-                                    onSelectionFeedback()
-                                } label: {
-                                    Label(quickModel.displayName, systemImage: quickModel.systemImage)
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(Theme.body)
-                                        .lineLimit(1)
-                                        .padding(.horizontal, 13)
-                                        .frame(minHeight: 38)
-                                        .background(Capsule().fill(Theme.fill))
-                                }
-                                .buttonStyle(PressStyle(scale: 0.95))
-                            }
-                        }
-                    }
-
-                    if let onJumpToBackdrop {
-                        Button {
-                            onJumpToBackdrop()
-                        } label: {
-                            Label("export.customizeBackdrop", systemImage: "paintpalette")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.white)
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                                .background(Capsule().fill(Theme.accentButton))
-                        }
-                        .buttonStyle(PressStyle(scale: 0.97))
-                    }
-                }
-                .padding(14)
-                .background(cardShape.fill(Theme.card))
-                .overlay(cardShape.stroke(Theme.cardBorder(for: colorScheme), lineWidth: 0.5))
-            } else {
-                // Model cards + metallic finishes
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("frame.section.model")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Theme.secondaryLabel)
-
-                    ScrollViewReader { proxy in
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 10) {
-                                ForEach(activeCategory.models) { deviceModel in
-                                    modelCard(for: deviceModel)
-                                        .id(deviceModel)
-                                }
-                            }
-                            .padding(.vertical, 2)
-                        }
-                        .onAppear {
-                            if let current = frame.model {
-                                proxy.scrollTo(current, anchor: .center)
-                            }
-                        }
-                        .onChange(of: frame.model) { _, newModel in
-                            if let newModel {
-                                withAnimation(.snappy(duration: 0.22)) {
-                                    proxy.scrollTo(newModel, anchor: .center)
-                                }
-                            }
-                        }
-                    }
-
-                    if let selectedModel = frame.model, selectedModel.availableFinishes.count > 1 {
-                        Divider()
-
-                        Text("frame.section.finish")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(Theme.secondaryLabel)
-
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 12) {
-                                ForEach(selectedModel.availableFinishes) { finish in
-                                    finishChip(for: finish)
-                                }
-                            }
-                            .padding(.vertical, 2)
-                        }
-                    }
-                }
-                .padding(14)
-                .background(cardShape.fill(Theme.card))
-                .overlay(cardShape.stroke(Theme.cardBorder(for: colorScheme), lineWidth: 0.5))
-            }
-        }
-    }
-
-    private func categoryPill(for category: DeviceCategory) -> some View {
-        let isSelected = activeCategory == category
-        return Button {
-            var next = model.deviceFrame
-            if category == .none {
-                next.model = nil
-            } else if next.category != category {
-                next.model = category.models.first
-                next.finish = next.resolvedFinish
-            }
-            model.deviceFrame = next
-            onSelectionFeedback()
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: category.systemImage)
-                    .font(.subheadline.weight(.medium))
-                    .symbolRenderingMode(.hierarchical)
-                Text(LocalizedStringKey(category.titleKey))
-                    .font(.subheadline.weight(isSelected ? .semibold : .medium))
-            }
-            .foregroundStyle(isSelected ? .white : Theme.body)
-            .padding(.horizontal, 13)
-            .padding(.vertical, 8)
-            .background(Capsule().fill(isSelected ? Theme.accentButton : Theme.fill))
-        }
-        .buttonStyle(PressStyle(scale: 0.95))
-    }
-
-    private func modelCard(for deviceModel: AppleDeviceModel) -> some View {
-        let isSelected = frame.model == deviceModel
-        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-        return Button {
-            var next = model.deviceFrame
-            next.model = deviceModel
-            next.finish = next.resolvedFinish
-            model.deviceFrame = next
-            onSelectionFeedback()
-        } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Image(systemName: deviceModel.systemImage)
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(isSelected ? Theme.accent : Theme.secondaryLabel)
-                    Spacer(minLength: 4)
-                    if isSelected {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(Theme.accent)
-                    }
-                }
-
-                Text(verbatim: deviceModel.displayName)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(isSelected ? Theme.accent : Theme.body)
-                    .lineLimit(1)
-
-                Text(verbatim: deviceModel.specTag)
-                    .font(.caption2)
-                    .foregroundStyle(Theme.secondaryLabel)
-                    .lineLimit(1)
-            }
-            .frame(minWidth: 144, alignment: .leading)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 9)
-            .background(
-                shape.fill(isSelected ? Theme.accent.opacity(colorScheme == .dark ? 0.22 : 0.11) : Theme.fill)
-            )
-            .overlay(
-                shape.strokeBorder(
-                    isSelected ? Theme.accent : Theme.cardBorder(for: colorScheme),
-                    lineWidth: isSelected ? 1.6 : 0.5
-                )
-            )
-        }
-        .buttonStyle(PressStyle(scale: 0.96))
-    }
-
-    private func finishChip(for finish: DeviceFinish) -> some View {
-        let isSelected = frame.resolvedFinish == finish
-        return Button {
-            model.deviceFrame.finish = finish
-            onSelectionFeedback()
-        } label: {
-            VStack(spacing: 5) {
-                ZStack {
-                    Circle()
-                        .fill(Color(cgColor: finish.cgColor))
-                        .frame(width: 26, height: 26)
-                        .overlay(Circle().strokeBorder(Color.primary.opacity(0.18), lineWidth: 0.75))
-                    if isSelected {
-                        Circle()
-                            .strokeBorder(Theme.accent, lineWidth: 2)
-                            .frame(width: 34, height: 34)
-                    }
-                }
-                .frame(width: 36, height: 36)
-
-                Text(LocalizedStringKey(finish.titleKey))
-                    .font(.caption2.weight(isSelected ? .semibold : .regular))
-                    .foregroundStyle(isSelected ? Theme.accent : Theme.secondaryLabel)
-                    .lineLimit(1)
-            }
-            .frame(minWidth: 50)
-        }
-        .buttonStyle(PressStyle(scale: 0.94))
-    }
-}
-
-/// Unified Layout / Template / Corner Radius / Scale panel working cleanly both with and without an Apple hardware frame.
 struct StudioLayoutPanel: View {
     @Environment(EditorModel.self) private var model
     @Environment(\.colorScheme) private var colorScheme
@@ -1207,16 +1584,63 @@ struct StudioLayoutPanel: View {
     var body: some View {
         let cardShape = RoundedRectangle(cornerRadius: 18, style: .continuous)
         VStack(spacing: 12) {
-            // 1. Presentation Templates (works framed or frameless)
+            if frame.showsBackground {
+                VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Label(frame.isActive ? "frame.deviceScale" : "frame.subjectScale", systemImage: "arrow.up.left.and.arrow.down.right")
+                                .font(.subheadline)
+                            Spacer()
+                            Text(verbatim: "\(Int((frame.deviceScale * 100).rounded()))%")
+                                .font(.footnote.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(Theme.secondaryLabel)
+                                .contentTransition(.numericText())
+                        }
+                        Slider(
+                            value: Binding(
+                                get: { model.deviceFrame.deviceScale },
+                                set: { model.deviceFrame.deviceScale = $0 }
+                            ),
+                            in: 0.56...0.96,
+                            step: 0.02
+                        )
+                        .tint(Theme.accent)
+                    }
+
+                    Divider()
+
+                    HStack {
+                        Label("frame.showsShadow", systemImage: "shadow")
+                            .font(.subheadline)
+                        Spacer(minLength: 8)
+                        Picker("frame.showsShadow", selection: Binding(
+                            get: { model.deviceFrame.shadowIntensity },
+                            set: {
+                                model.deviceFrame.shadowIntensity = $0
+                                onSelectionFeedback()
+                            }
+                        )) {
+                            ForEach(ShadowIntensity.allCases) { level in
+                                Text(LocalizedStringKey(level.titleKey)).tag(level)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .frame(maxWidth: 205)
+                    }
+                }
+                .padding(14)
+                .background(cardShape.fill(Theme.card))
+                .overlay(cardShape.stroke(Theme.cardBorder(for: colorScheme), lineWidth: 0.5))
+            }
+
+            // Presentation Templates
             VStack(alignment: .leading, spacing: 10) {
                 Text("frame.section.template")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Theme.secondaryLabel)
 
-                LazyVGrid(
-                    columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3),
-                    spacing: 8
-                ) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
                     ForEach(DeviceShowcaseTemplate.allCases) { tpl in
                         templateTile(for: tpl)
                     }
@@ -1250,113 +1674,6 @@ struct StudioLayoutPanel: View {
             .padding(14)
             .background(cardShape.fill(Theme.card))
             .overlay(cardShape.stroke(Theme.cardBorder(for: colorScheme), lineWidth: 0.5))
-
-            // 2. Fine Adjustments: Subject Scale, Frameless Corner Radius, Drop Shadow, Output Resolution
-            VStack(spacing: 12) {
-                if frame.isStudioCanvasActive && frame.showsBackground {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Label(frame.isActive ? "frame.deviceScale" : "frame.subjectScale", systemImage: "arrow.up.left.and.arrow.down.right")
-                                .font(.subheadline)
-                            Spacer()
-                            Text(verbatim: "\(Int((frame.deviceScale * 100).rounded()))%")
-                                .font(.footnote.weight(.semibold).monospacedDigit())
-                                .foregroundStyle(Theme.secondaryLabel)
-                                .contentTransition(.numericText())
-                        }
-                        Slider(
-                            value: Binding(
-                                get: { model.deviceFrame.deviceScale },
-                                set: { model.deviceFrame.deviceScale = $0 }
-                            ),
-                            in: 0.50...1.00,
-                            step: 0.02
-                        )
-                        .tint(Theme.accent)
-                    }
-
-                    if !frame.isActive {
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack {
-                                Label("frame.cornerRadius", systemImage: "square.on.square")
-                                    .font(.subheadline)
-                                Spacer()
-                                Text(verbatim: "\(Int((frame.framelessCornerRadius * 100).rounded()))%")
-                                    .font(.footnote.weight(.semibold).monospacedDigit())
-                                    .foregroundStyle(Theme.secondaryLabel)
-                                    .contentTransition(.numericText())
-                            }
-                            Slider(
-                                value: Binding(
-                                    get: { model.deviceFrame.framelessCornerRadius },
-                                    set: { model.deviceFrame.framelessCornerRadius = $0 }
-                                ),
-                                in: 0.00...0.14,
-                                step: 0.01
-                            )
-                            .tint(Theme.accent)
-                        }
-                    }
-
-                    Divider()
-
-                    Toggle(isOn: Binding(
-                        get: { model.deviceFrame.showsShadow },
-                        set: { newVal in
-                            model.deviceFrame.showsShadow = newVal
-                            onSelectionFeedback()
-                        }
-                    )) {
-                        Label("frame.showsShadow", systemImage: "shadow")
-                            .font(.subheadline)
-                    }
-                    .tint(Theme.accent)
-
-                    Divider()
-                }
-
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Label("frame.outputScale", systemImage: "aspectratio")
-                            .font(.subheadline)
-                        Spacer()
-                        Text(verbatim: "\(Int((frame.outputScale * 100).rounded()))%")
-                            .font(.footnote.weight(.semibold).monospacedDigit())
-                            .foregroundStyle(Theme.secondaryLabel)
-                            .contentTransition(.numericText())
-                    }
-                    Slider(
-                        value: Binding(
-                            get: { model.deviceFrame.outputScale },
-                            set: { model.deviceFrame.outputScale = $0 }
-                        ),
-                        in: 0.40...1.00,
-                        step: 0.05
-                    )
-                    .tint(Theme.accent)
-
-                    HStack(spacing: 8) {
-                        ForEach([1.0, 0.75, 0.5], id: \.self) { preset in
-                            let isCurrent = abs(frame.outputScale - preset) < 0.01
-                            Button {
-                                model.deviceFrame.outputScale = preset
-                                onSelectionFeedback()
-                            } label: {
-                                Text(verbatim: "\(Int(preset * 100))%")
-                                    .font(.caption.weight(isCurrent ? .semibold : .medium))
-                                    .foregroundStyle(isCurrent ? .white : Theme.body)
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 6)
-                                    .background(Capsule().fill(isCurrent ? Theme.accentButton : Theme.fill))
-                            }
-                            .buttonStyle(PressStyle(scale: 0.95))
-                        }
-                    }
-                }
-            }
-            .padding(14)
-            .background(cardShape.fill(Theme.card))
-            .overlay(cardShape.stroke(Theme.cardBorder(for: colorScheme), lineWidth: 0.5))
         }
     }
 
@@ -1366,7 +1683,7 @@ struct StudioLayoutPanel: View {
         return Button {
             var next = model.deviceFrame
             next.template = tpl
-            if next.model == nil { next.enableFramelessBackdrop = true }
+            if !next.isActive { next.enableFramelessBackdrop = true }
             if (tpl == .heroTopTitle || tpl == .bottomBleed || tpl == .topBleed || !next.isActive) && !next.showsBackground {
                 next.showsBackground = true
             }
@@ -1389,9 +1706,7 @@ struct StudioLayoutPanel: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 9)
             .padding(.horizontal, 6)
-            .background(
-                shape.fill(isSelected ? Theme.accent.opacity(colorScheme == .dark ? 0.22 : 0.12) : Theme.fill)
-            )
+            .background(shape.fill(isSelected ? Theme.accent.opacity(colorScheme == .dark ? 0.22 : 0.12) : Theme.fill))
             .overlay(
                 shape.strokeBorder(
                     isSelected ? Theme.accent : Theme.cardBorder(for: colorScheme),
@@ -1403,14 +1718,233 @@ struct StudioLayoutPanel: View {
     }
 }
 
+// MARK: - Studio Tab 3: Smart Long-Image Slicing & Watermark Panel
+
+struct StudioSliceAndWatermarkPanel: View {
+    @Environment(EditorModel.self) private var model
+    @Environment(\.colorScheme) private var colorScheme
+
+    let sliceCount: Int
+    var onOpenWatermarkSheet: () -> Void
+    var onSelectionFeedback: () -> Void
+
+    var body: some View {
+        let cardShape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        VStack(spacing: 12) {
+            // 1. Smart Long-Screenshot Slicing Card
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 12) {
+                    IconTile(
+                        systemImage: "rectangle.split.1x2.fill",
+                        ground: (model.sliceOptions.isEnabled ? Theme.accent : Color.orange)
+                            .opacity(colorScheme == .dark ? 0.22 : 0.12),
+                        tint: model.sliceOptions.isEnabled ? Theme.accent : .orange
+                    )
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text("slice.title")
+                                .font(.body.weight(.medium))
+                                .foregroundStyle(Theme.body)
+                            if model.isLongImage && !model.sliceOptions.isEnabled {
+                                Text("slice.recommendedBadge")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(.orange)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(Capsule().fill(Color.orange.opacity(0.15)))
+                            } else if model.sliceOptions.isEnabled && sliceCount > 1 {
+                                Text(L10n.sliceCountBadge(sliceCount))
+                                    .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                                    .foregroundStyle(Theme.accent)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(Capsule().fill(Theme.accent.opacity(0.15)))
+                            }
+                        }
+                        Text("slice.subtitle")
+                            .font(.caption)
+                            .foregroundStyle(Theme.secondaryLabel)
+                            .lineLimit(2)
+                    }
+
+                    Spacer(minLength: 4)
+
+                    Toggle("", isOn: Binding(
+                        get: { model.sliceOptions.isEnabled },
+                        set: { enabled in
+                            withAnimation(.snappy(duration: 0.22)) {
+                                model.sliceOptions.isEnabled = enabled
+                            }
+                            onSelectionFeedback()
+                        }
+                    ))
+                    .labelsHidden()
+                    .tint(Theme.accent)
+                }
+
+                if model.sliceOptions.isEnabled {
+                    Divider()
+
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(SlicePreset.allCases) { preset in
+                                let selected = model.sliceOptions.preset == preset
+                                Button {
+                                    model.sliceOptions.preset = preset
+                                    onSelectionFeedback()
+                                } label: {
+                                    VStack(spacing: 2) {
+                                        Text(LocalizedStringKey(preset.titleKey))
+                                            .font(.caption.weight(.semibold))
+                                        Text(verbatim: preset.ratioBadge)
+                                            .font(.system(size: 10, weight: .medium).monospacedDigit())
+                                            .opacity(0.82)
+                                    }
+                                    .foregroundStyle(selected ? .white : Theme.body)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 8)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                            .fill(selected ? Theme.accentButton : Theme.fill)
+                                    )
+                                }
+                                .buttonStyle(PressStyle(scale: 0.95))
+                            }
+                        }
+                    }
+
+                    Toggle(isOn: Binding(
+                        get: { model.sliceOptions.smartAvoidText },
+                        set: {
+                            model.sliceOptions.smartAvoidText = $0
+                            onSelectionFeedback()
+                        }
+                    )) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("slice.smartAvoidText")
+                                .font(.subheadline)
+                            Text("slice.smartAvoidTextSub")
+                                .font(.caption2)
+                                .foregroundStyle(Theme.secondaryLabel)
+                        }
+                    }
+                    .tint(Theme.accent)
+
+                    Toggle("slice.pageBadge", isOn: Binding(
+                        get: { model.sliceOptions.showsPageBadge },
+                        set: {
+                            model.sliceOptions.showsPageBadge = $0
+                            onSelectionFeedback()
+                        }
+                    ))
+                    .font(.subheadline)
+                    .tint(Theme.accent)
+
+                    Toggle("slice.frameEachSlice", isOn: Binding(
+                        get: { model.sliceOptions.framesEachSlice },
+                        set: {
+                            model.sliceOptions.framesEachSlice = $0
+                            onSelectionFeedback()
+                        }
+                    ))
+                    .font(.subheadline)
+                    .tint(Theme.accent)
+                }
+            }
+            .padding(14)
+            .background(cardShape.fill(Theme.card))
+            .overlay(cardShape.stroke(Theme.cardBorder(for: colorScheme), lineWidth: 0.5))
+
+            // 2. Anti-Theft Diagonal Watermark & Bottom Device Signature Card
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 12) {
+                    Button(action: onOpenWatermarkSheet) {
+                        HStack(spacing: 12) {
+                            IconTile(
+                                systemImage: "checkerboard.shield",
+                                ground: (model.watermark.isActive ? Theme.accent : Color.teal)
+                                    .opacity(colorScheme == .dark ? 0.22 : 0.12),
+                                tint: model.watermark.isActive ? Theme.accent : .teal
+                            )
+
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("export.watermarkRow")
+                                    .font(.body.weight(.medium))
+                                    .foregroundStyle(Theme.body)
+                                if model.watermark.isActive {
+                                    Text(LocalizedStringKey(model.watermark.placement.titleKey))
+                                        .font(.caption.weight(.medium))
+                                        .foregroundStyle(Theme.accent)
+                                        .lineLimit(1)
+                                } else {
+                                    Text("export.watermarkCardSub")
+                                        .font(.caption)
+                                        .foregroundStyle(Theme.secondaryLabel)
+                                        .lineLimit(1)
+                                }
+                            }
+                            Spacer(minLength: 4)
+                        }
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+
+                    Toggle("", isOn: Binding(
+                        get: { model.watermark.isEnabled },
+                        set: { newVal in
+                            model.watermark.isEnabled = newVal
+                            if newVal && model.watermark.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                model.watermark.text = L10n.text(
+                                    model.watermark.placement == .bottomBadge ? "wm.preset.showcase" : "wm.preset.business"
+                                )
+                            }
+                            onSelectionFeedback()
+                        }
+                    ))
+                    .labelsHidden()
+                    .tint(Theme.accent)
+
+                    Button(action: onOpenWatermarkSheet) {
+                        Image(systemName: "slider.horizontal.3")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Theme.accent)
+                            .frame(width: 30, height: 30)
+                            .background(Circle().fill(Theme.accent.opacity(0.12)))
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                if model.watermark.isEnabled {
+                    Picker("wm.placement", selection: Binding(
+                        get: { model.watermark.placement },
+                        set: { newPlacement in
+                            model.watermark.placement = newPlacement
+                            onSelectionFeedback()
+                        }
+                    )) {
+                        ForEach(WatermarkOptions.Placement.allCases) { placement in
+                            Text(LocalizedStringKey(placement.titleKey)).tag(placement)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                }
+            }
+            .padding(14)
+            .background(cardShape.fill(Theme.card))
+            .overlay(cardShape.stroke(Theme.cardBorder(for: colorScheme), lineWidth: 0.5))
+        }
+    }
+}
+
 // MARK: - Standalone Pushable Studio (Maintained cleanly via Shared Modular Panels)
 
-/// Full-screen split live-preview studio for framing, templates, and custom backdrops.
 struct DeviceFrameStudioView: View {
     enum Tab: String, CaseIterable, Identifiable {
         case model
-        case template
         case backdrop
+        case template
 
         var id: String { rawValue }
         var titleKey: String { "frame.tab.\(rawValue)" }
@@ -1430,31 +1964,24 @@ struct DeviceFrameStudioView: View {
         return CGFloat(img.width) / CGFloat(img.height)
     }
 
-    private var outputDimensionText: String {
-        if let rendered = renderedPreview, model.deviceFrame.isStudioCanvasActive {
-            let ext = model.deviceFrame.needsPNG ? "PNG" : resolvedFormatLabel
-            return "\(rendered.width) × \(rendered.height) · \(ext)"
-        }
-        let scale = model.deviceFrame.outputScale
-        let w = Int((model.size.width * scale).rounded())
-        let h = Int((model.size.height * scale).rounded())
-        return "\(w) × \(h) · \(resolvedFormatLabel)"
-    }
-
-    private var resolvedFormatLabel: String {
-        let target = model.preferences.exportFormat.utType(original: model.picture.fileType)
-        if target == .png { return "PNG" }
-        if target == .heic { return "HEIC" }
-        if target == .jpeg { return "JPEG" }
-        return target.preferredFilenameExtension?.uppercased() ?? "IMAGE"
-    }
-
     var body: some View {
         GeometryReader { proxy in
             let stageHeight = max(236, min(350, proxy.size.height * 0.42))
 
             VStack(spacing: 0) {
-                livePreviewStage(height: stageHeight, width: proxy.size.width)
+                let maxW = max(140, proxy.size.width - Metrics.pageInset * 2)
+                let maxH = max(140, stageHeight - 36)
+                let fitted = PictureFit.size(aspect: previewAspect, maxWidth: maxW, maxHeight: maxH)
+
+                Color(colorScheme == .dark ? .secondarySystemBackground : .systemGroupedBackground)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: stageHeight)
+                    .overlay {
+                        CoveredPicture(editor: model, size: fitted) { rendered in
+                            renderedPreview = rendered
+                        }
+                        .padding(.vertical, 10)
+                    }
 
                 Divider()
 
@@ -1476,12 +2003,14 @@ struct DeviceFrameStudioView: View {
                                 onSelectionFeedback: { selectionFeedbackCount += 1 },
                                 onJumpToBackdrop: { activeTab = .backdrop }
                             )
+                        case .backdrop:
+                            StudioBackdropPanel(
+                                onSelectionFeedback: { selectionFeedbackCount += 1 },
+                                showsAspectSection: false,
+                                showsLayoutSection: false
+                            )
                         case .template:
                             StudioLayoutPanel {
-                                selectionFeedbackCount += 1
-                            }
-                        case .backdrop:
-                            StudioBackdropPanel {
                                 selectionFeedbackCount += 1
                             }
                         }
@@ -1504,7 +2033,6 @@ struct DeviceFrameStudioView: View {
                     }
                     .tint(Theme.secondaryLabel)
                 }
-
                 Button("frame.done") {
                     dismiss()
                 }
@@ -1513,34 +2041,5 @@ struct DeviceFrameStudioView: View {
             }
         }
         .sensoryFeedback(.selection, trigger: selectionFeedbackCount)
-    }
-
-    private func livePreviewStage(height: CGFloat, width: CGFloat) -> some View {
-        let maxW = max(140, width - Metrics.pageInset * 2)
-        let maxH = max(140, height - 42)
-        let fitted = PictureFit.size(aspect: previewAspect, maxWidth: maxW, maxHeight: maxH)
-
-        return ZStack(alignment: .topTrailing) {
-            Color(colorScheme == .dark ? .secondarySystemBackground : .systemGroupedBackground)
-                .frame(maxWidth: .infinity)
-                .frame(height: height)
-                .overlay {
-                    CoveredPicture(editor: model, size: fitted) { rendered in
-                        renderedPreview = rendered
-                    }
-                    .padding(.vertical, 10)
-                }
-
-            Text(verbatim: outputDimensionText)
-                .font(.caption2.weight(.semibold).monospacedDigit())
-                .foregroundStyle(Theme.secondaryLabel)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 4)
-                .background(.ultraThinMaterial, in: Capsule())
-                .overlay(Capsule().stroke(Theme.cardBorder(for: colorScheme), lineWidth: 0.5))
-                .padding(.trailing, 14)
-                .padding(.top, 10)
-        }
-        .frame(height: height)
     }
 }

@@ -179,6 +179,13 @@ enum L10n {
         return String(format: format, locale: locale, count)
     }
 
+    /// Slice count pill in LongImageSlicer / ExportScreen (e.g. "共 4 张" / "4 Slices").
+    static func sliceCountBadge(_ count: Int, bundle: Bundle? = nil) -> String {
+        let format = text("slice.countBadgeFormat", bundle: bundle)
+        let locale = bundle.flatMap(locale(for:)) ?? .current
+        return String(format: format, locale: locale, count)
+    }
+
     /// The app's strings in one language ("en", "zh-Hans", "zh-Hant"), for tests and previews.
     static func bundle(for language: String) -> Bundle {
         if let path = Bundle.main.path(forResource: language, ofType: "lproj"), let bundle = Bundle(path: path) {

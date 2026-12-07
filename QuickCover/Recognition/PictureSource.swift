@@ -16,12 +16,15 @@ final class PictureSource: @unchecked Sendable {
     /// Pixel size of the upright picture.
     let size: CGSize
     let fileType: UTType?
+    /// Optional PhotoKit localIdentifier when opened from the system Photo Library, enabling post-export cleanup.
+    let assetLocalIdentifier: String?
     private let decodeOptions = [kCGImageSourceShouldCache: false] as CFDictionary
 
-    init(data: Data) throws {
+    init(data: Data, assetLocalIdentifier: String? = nil) throws {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               CGImageSourceGetCount(source) > 0 else { throw Failure.cannotOpen }
         self.source = source
+        self.assetLocalIdentifier = assetLocalIdentifier
         let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] ?? [:]
         let rawOrientation = (properties[kCGImagePropertyOrientation] as? NSNumber)?.uint32Value ?? 1
         orientation = CGImagePropertyOrientation(rawValue: rawOrientation) ?? .up

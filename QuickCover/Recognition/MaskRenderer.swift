@@ -207,8 +207,10 @@ enum MaskStrength: String, CaseIterable, Codable, Sendable, Identifiable {
 /// Export container format choice.
 enum ExportFormat: String, CaseIterable, Codable, Sendable, Identifiable {
     case original
-    case jpeg
     case png
+    case jpeg
+    case heic
+    case pdf
 
     var id: String { rawValue }
 
@@ -219,9 +221,16 @@ enum ExportFormat: String, CaseIterable, Codable, Sendable, Identifiable {
     func utType(original: UTType?) -> UTType {
         switch self {
         case .original: original ?? .jpeg
-        case .jpeg: .jpeg
         case .png: .png
+        case .jpeg: .jpeg
+        case .heic: .heic
+        case .pdf: .pdf
         }
+    }
+
+    func supportsQuality(original: UTType?) -> Bool {
+        let resolved = utType(original: original)
+        return resolved == .jpeg || resolved == .heic
     }
 }
 
@@ -694,7 +703,7 @@ enum MaskRenderer {
         case cannotEncode
     }
 
-    /// The encoded result file: same pixel size as the source, upright, masks & optional watermark pressed in.
+    /// Encodes the upright redacted & optionally framed result as PNG, JPEG, HEIC, or vector-paged PDF.
     static func encode(_ source: CGImageSource, orientation: CGImagePropertyOrientation,
                        findings: [Finding], options: Options = Options()) throws -> Data {
         let decode = [kCGImageSourceShouldCache: false] as CFDictionary
@@ -713,25 +722,88 @@ enum MaskRenderer {
 
         let sourceType = (CGImageSourceGetType(source) as String?).flatMap(UTType.init)
         var targetType = options.format.utType(original: sourceType)
-        if options.deviceFrame.needsPNG {
-            // Preserve transparent alpha channel around background-free hardware cutouts.
+        if options.deviceFrame.needsPNG && targetType != .pdf {
+            // Preserve transparent alpha channel around background-free cutouts.
             targetType = .png
         }
+        return try encodeCGImage(
+            flat,
+            targetType: targetType,
+            quality: options.quality,
+            metadataSource: source,
+            stripMetadata: options.stripMetadata
+        )
+    }
+
+    /// Encodes an already-rendered `CGImage` to PNG, JPEG, HEIC, or single-page PDF.
+    static func encodeCGImage(
+        _ image: CGImage,
+        targetType: UTType,
+        quality: Double = 0.92,
+        metadataSource: CGImageSource? = nil,
+        stripMetadata: Bool = true
+    ) throws -> Data {
+        if targetType == .pdf {
+            return try encodePDF(pages: [image], quality: quality)
+        }
         let data = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(data, targetType.identifier as CFString, 1, nil) else {
+        let resolvedType: UTType
+        let candidateDest = CGImageDestinationCreateWithData(data, targetType.identifier as CFString, 1, nil)
+        let destination: CGImageDestination
+        if let candidateDest {
+            destination = candidateDest
+            resolvedType = targetType
+        } else if let jpegDest = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) {
+            destination = jpegDest
+            resolvedType = .jpeg
+        } else {
             throw Failure.cannotEncode
         }
-        var properties: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: options.quality]
-        if !options.stripMetadata, let original = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] {
+
+        var properties: [CFString: Any] = [:]
+        if resolvedType != .png {
+            properties[kCGImageDestinationLossyCompressionQuality] = min(max(quality, 0.4), 1.0)
+        }
+        if !stripMetadata,
+           let metadataSource,
+           let original = CGImageSourceCopyPropertiesAtIndex(metadataSource, 0, nil) as? [CFString: Any] {
             var tiff = original[kCGImagePropertyTIFFDictionary] as? [CFString: Any] ?? [:]
             tiff[kCGImagePropertyTIFFOrientation] = 1
             properties[kCGImagePropertyTIFFDictionary] = tiff
             if let exif = original[kCGImagePropertyExifDictionary] { properties[kCGImagePropertyExifDictionary] = exif }
             if let gps = original[kCGImagePropertyGPSDictionary] { properties[kCGImagePropertyGPSDictionary] = gps }
         }
-        CGImageDestinationAddImage(destination, flat, properties as CFDictionary)
+        CGImageDestinationAddImage(destination, image, properties as CFDictionary)
         guard CGImageDestinationFinalize(destination) else { throw Failure.cannotEncode }
         return data as Data
+    }
+
+    /// Encodes one or multiple `CGImage` pages into a clean Retina-proportioned PDF document without metadata leakage.
+    static func encodePDF(pages: [CGImage], quality: Double = 0.92) throws -> Data {
+        let validPages = pages.filter { $0.width > 0 && $0.height > 0 }
+        guard !validPages.isEmpty else { throw Failure.cannotEncode }
+
+        let pdfData = NSMutableData()
+        guard let consumer = CGDataConsumer(data: pdfData as CFMutableData) else { throw Failure.cannotEncode }
+        var defaultBox = CGRect(x: 0, y: 0, width: 612, height: 792)
+        guard let pdfCtx = CGContext(consumer: consumer, mediaBox: &defaultBox, nil) else {
+            throw Failure.cannotEncode
+        }
+
+        for page in validPages {
+            // Map 2x Retina pixels cleanly to PDF points so standard PDF viewers open at comfortable zoom.
+            let ptW = max(72, CGFloat(page.width) * 0.5)
+            let ptH = max(72, CGFloat(page.height) * 0.5)
+            let mediaBox = CGRect(x: 0, y: 0, width: ptW, height: ptH)
+            let pageInfo: [CFString: Any] = [kCGPDFContextMediaBox: mediaBox]
+            pdfCtx.beginPDFPage(pageInfo as CFDictionary)
+            pdfCtx.interpolationQuality = .high
+            pdfCtx.draw(page, in: mediaBox)
+            pdfCtx.endPDFPage()
+        }
+        pdfCtx.closePDF()
+        guard pdfData.length > 0 else { throw Failure.cannotEncode }
+        return pdfData as Data
     }
 
     /// Convenience entry point keeping full source compatibility with existing callers and tests.
@@ -746,9 +818,181 @@ enum MaskRenderer {
         )
     }
 
-    /// Full-featured pixel flattening supporting all 6 masking styles, Magic Erase multi-directional
-    /// inpainting, rich mosaic/stripe/solid colors, granularity, diagonal watermarks, optional Apple
-    /// device mockup frames, and social media / App Store export aspect ratio framing.
+    /// Stage A: Renders all privacy covers and optional in-image `.tiled` anti-theft watermark at 1:1 native pixels.
+    /// Can be cached across interactive Studio Frame / Backdrop / Aspect Ratio edits on `ExportScreen` for 60fps previews.
+    static func renderRedactedBase(
+        _ image: CGImage,
+        findings: [Finding],
+        appearance: MaskAppearance,
+        blurGrain: BlurGrain = .default,
+        floor: CGFloat = mosaicFloor,
+        stripeOrigin: CGPoint = .zero,
+        medianTextHeight: CGFloat? = nil
+    ) -> CGImage {
+        let wm = appearance.watermark
+        let drawsInScreenTiledWatermark = wm.isActive && wm.placement == .tiled
+        guard (!findings.isEmpty || drawsInScreenTiledWatermark),
+              let context = CGImage.rgbaContext(width: image.width, height: image.height) else {
+            return image
+        }
+
+        let width = CGFloat(image.width)
+        let height = CGFloat(image.height)
+        context.interpolationQuality = .high
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+
+        let resolvedMedianTextHeight = medianTextHeight ?? computeMedianTextHeight(in: findings)
+
+        // Top-left pixel coordinates matching findings.
+        context.saveGState()
+        context.translateBy(x: 0, y: height)
+        context.scaleBy(x: 1, y: -1)
+
+        for finding in findings {
+            for quad in finding.quads {
+                let path = quadPath(quad)
+                let rect = Geometry.bounds(of: quad)
+                switch appearance.style {
+                case .solid:
+                    context.setFillColor(appearance.resolvedSolidCGColor)
+                    context.addPath(path)
+                    context.fillPath()
+                case .conceal:
+                    magicErase(from: image, rect: rect, path: path, into: context)
+                case .emoji:
+                    drawEmojiCover(
+                        from: image,
+                        rect: rect,
+                        path: path,
+                        emoji: appearance.emoji,
+                        into: context
+                    )
+                case .mosaic, .blur:
+                    cover(
+                        from: image,
+                        rect: rect,
+                        path: path,
+                        finding: finding,
+                        into: context,
+                        style: appearance.style,
+                        tint: appearance.style == .mosaic ? appearance.mosaicTint : .original,
+                        strength: appearance.strength,
+                        blurGrain: blurGrain,
+                        floor: floor
+                    )
+                case .stripes:
+                    drawStripes(
+                        from: image,
+                        rect: rect,
+                        path: path,
+                        finding: finding,
+                        into: context,
+                        tint: appearance.mosaicTint,
+                        strength: appearance.strength,
+                        blurGrain: blurGrain,
+                        floor: floor,
+                        stripeOrigin: stripeOrigin,
+                        medianTextHeight: resolvedMedianTextHeight
+                    )
+                }
+            }
+        }
+        context.restoreGState()
+
+        if drawsInScreenTiledWatermark {
+            drawWatermark(in: context, size: CGSize(width: width, height: height), options: wm)
+        }
+
+        return context.makeImage() ?? image
+    }
+
+    /// Stage B: Applies optional studio framing, canvas backdrop, outer watermarks, and target aspect ratio
+    /// in a single unified pass (preventing double-border or double-shadow nesting).
+    static func applyStudioAndAspect(
+        _ redactedBase: CGImage,
+        watermark: WatermarkOptions = .off,
+        deviceFrame: DeviceFrameOptions = .none,
+        exportAspectRatio: ExportAspectRatio = .original,
+        exportAspectFit: ExportAspectFitMode = .fit,
+        exportAspectBackdrop: ExportAspectBackdrop = .adaptiveBlur
+    ) -> CGImage {
+        let postFrameWatermark: WatermarkOptions = (watermark.isActive && watermark.placement != .tiled) ? watermark : .off
+
+        if deviceFrame.isStudioCanvasActive {
+            if deviceFrame.showsBackground {
+                if exportAspectRatio != .original && exportAspectFit == .fill {
+                    let framed = DeviceFrameRenderer.render(
+                        screen: redactedBase,
+                        options: deviceFrame,
+                        watermark: postFrameWatermark,
+                        targetAspectOverride: nil
+                    )
+                    return applyExportAspectRatio(framed, ratio: exportAspectRatio, fitMode: .fill)
+                }
+                let ratioOverride = exportAspectRatio.ratio ?? deviceFrame.canvasAspect.ratio
+                return DeviceFrameRenderer.render(
+                    screen: redactedBase,
+                    options: deviceFrame,
+                    watermark: postFrameWatermark,
+                    targetAspectOverride: ratioOverride
+                )
+            } else {
+                // Transparent PNG hardware/card/window cutout
+                let cutout = DeviceFrameRenderer.render(
+                    screen: redactedBase,
+                    options: deviceFrame,
+                    watermark: postFrameWatermark,
+                    targetAspectOverride: nil
+                )
+                guard exportAspectRatio != .original else { return cutout }
+                return applyExportAspectRatio(
+                    cutout,
+                    ratio: exportAspectRatio,
+                    fitMode: exportAspectFit,
+                    backdrop: exportAspectBackdrop,
+                    transparentMargin: true
+                )
+            }
+        }
+
+        // Unframed path: apply optional full-canvas or bottom-badge watermark directly onto unframed image
+        var unframed = redactedBase
+        if postFrameWatermark.isActive,
+           let ctx = CGImage.rgbaContext(width: redactedBase.width, height: redactedBase.height) {
+            let w = CGFloat(redactedBase.width)
+            let h = CGFloat(redactedBase.height)
+            ctx.interpolationQuality = .high
+            ctx.draw(redactedBase, in: CGRect(x: 0, y: 0, width: w, height: h))
+            if postFrameWatermark.placement == .fullCanvasTiled {
+                drawWatermark(in: ctx, size: CGSize(width: w, height: h), options: postFrameWatermark)
+            } else if postFrameWatermark.placement == .bottomBadge {
+                let bandH = max(56, min(w, h) * 0.085)
+                DeviceFrameRenderer.drawBottomBadge(
+                    in: ctx,
+                    canvasSize: CGSize(width: w, height: h),
+                    bandHeight: bandH,
+                    watermark: postFrameWatermark,
+                    modelName: nil,
+                    onDarkBackground: false,
+                    usePillBacking: true
+                )
+            }
+            unframed = ctx.makeImage() ?? redactedBase
+        }
+
+        let scaled = deviceFrame.outputScale < 0.995
+            ? DeviceFrameRenderer.scaleImage(unframed, factor: deviceFrame.outputScale)
+            : unframed
+        return applyExportAspectRatio(
+            scaled,
+            ratio: exportAspectRatio,
+            fitMode: exportAspectFit,
+            backdrop: exportAspectBackdrop,
+            transparentMargin: false
+        )
+    }
+
+    /// Full-featured pixel flattening (Stage A + Stage B).
     static func flatten(
         _ image: CGImage,
         findings: [Finding],
@@ -762,130 +1006,22 @@ enum MaskRenderer {
         exportAspectFit: ExportAspectFitMode = .fit,
         exportAspectBackdrop: ExportAspectBackdrop = .adaptiveBlur
     ) -> CGImage {
-        let wm = appearance.watermark
-        let drawsPreFrameWatermark = wm.isActive && (
-            wm.placement == .tiled || (!deviceFrame.isStudioCanvasActive && wm.placement == .fullCanvasTiled)
+        let base = renderRedactedBase(
+            image,
+            findings: findings,
+            appearance: appearance,
+            blurGrain: blurGrain,
+            floor: floor,
+            stripeOrigin: stripeOrigin,
+            medianTextHeight: medianTextHeight
         )
-        let drawsUnframedBadge = wm.isActive && !deviceFrame.isStudioCanvasActive && wm.placement == .bottomBadge
-        let flat: CGImage
-        if (!findings.isEmpty || drawsPreFrameWatermark || drawsUnframedBadge),
-           let context = CGImage.rgbaContext(width: image.width, height: image.height) {
-            let width = CGFloat(image.width)
-            let height = CGFloat(image.height)
-            context.interpolationQuality = .high
-            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-
-            let resolvedMedianTextHeight = medianTextHeight ?? computeMedianTextHeight(in: findings)
-
-            // Top-left pixel coordinates matching findings.
-            context.saveGState()
-            context.translateBy(x: 0, y: height)
-            context.scaleBy(x: 1, y: -1)
-
-            for finding in findings {
-                for quad in finding.quads {
-                    let path = quadPath(quad)
-                    let rect = Geometry.bounds(of: quad)
-                    switch appearance.style {
-                    case .solid:
-                        context.setFillColor(appearance.resolvedSolidCGColor)
-                        context.addPath(path)
-                        context.fillPath()
-                    case .conceal:
-                        magicErase(from: image, rect: rect, path: path, into: context)
-                    case .emoji:
-                        drawEmojiCover(
-                            from: image,
-                            rect: rect,
-                            path: path,
-                            emoji: appearance.emoji,
-                            into: context
-                        )
-                    case .mosaic, .blur:
-                        cover(
-                            from: image,
-                            rect: rect,
-                            path: path,
-                            finding: finding,
-                            into: context,
-                            style: appearance.style,
-                            tint: appearance.style == .mosaic ? appearance.mosaicTint : .original,
-                            strength: appearance.strength,
-                            blurGrain: blurGrain,
-                            floor: floor
-                        )
-                    case .stripes:
-                        drawStripes(
-                            from: image,
-                            rect: rect,
-                            path: path,
-                            finding: finding,
-                            into: context,
-                            tint: appearance.mosaicTint,
-                            strength: appearance.strength,
-                            blurGrain: blurGrain,
-                            floor: floor,
-                            stripeOrigin: stripeOrigin,
-                            medianTextHeight: resolvedMedianTextHeight
-                        )
-                    }
-                }
-            }
-            context.restoreGState()
-
-            if drawsPreFrameWatermark {
-                drawWatermark(in: context, size: CGSize(width: width, height: height), options: wm)
-            }
-            if drawsUnframedBadge {
-                let bandH = max(56, min(width, height) * 0.085)
-                DeviceFrameRenderer.drawBottomBadge(
-                    in: context,
-                    canvasSize: CGSize(width: width, height: height),
-                    bandHeight: bandH,
-                    watermark: wm,
-                    modelName: nil,
-                    onDarkBackground: false,
-                    usePillBacking: true
-                )
-            }
-
-            flat = context.makeImage() ?? image
-        } else {
-            flat = image
-        }
-
-        if deviceFrame.isStudioCanvasActive {
-            let postFrameWatermark: WatermarkOptions = (wm.isActive && wm.placement != .tiled) ? wm : .off
-            let usesNativeStudioAspect = deviceFrame.showsBackground &&
-                deviceFrame.canvasAspect == .auto &&
-                exportAspectRatio != .original
-            let framed = DeviceFrameRenderer.render(
-                screen: flat,
-                options: deviceFrame,
-                watermark: postFrameWatermark,
-                targetAspectOverride: usesNativeStudioAspect ? exportAspectRatio.ratio : nil
-            )
-            if usesNativeStudioAspect || exportAspectRatio == .original {
-                return framed
-            }
-            return applyExportAspectRatio(
-                framed,
-                ratio: exportAspectRatio,
-                fitMode: exportAspectFit,
-                backdrop: exportAspectBackdrop,
-                transparentMargin: deviceFrame.needsPNG
-            )
-        }
-
-        let scaled = deviceFrame.outputScale < 0.995
-            ? DeviceFrameRenderer.scaleImage(flat, factor: deviceFrame.outputScale)
-            : flat
-        return applyExportAspectRatio(
-            scaled,
-            ratio: exportAspectRatio,
-            fitMode: exportAspectFit,
-            backdrop: exportAspectBackdrop,
-            transparentMargin: false
+        return applyStudioAndAspect(
+            base,
+            watermark: appearance.watermark,
+            deviceFrame: deviceFrame,
+            exportAspectRatio: exportAspectRatio,
+            exportAspectFit: exportAspectFit,
+            exportAspectBackdrop: exportAspectBackdrop
         )
     }
 

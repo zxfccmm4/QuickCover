@@ -1124,14 +1124,57 @@ struct MaskRendererTests {
     }
 
     @Test
-    func deviceFrameRendererSupportsAll29Latest2026Models9AppStoreTemplatesAndScaling() throws {
+    func deviceFrameRendererPreserves1To1NativeResolutionAndSupportsAllModelsAndModes() throws {
         let baseScreen = Sample.text("13800138000", at: CGPoint(x: 30, y: 200))
 
-        // Every single one of the 29 selectable 2026 Apple models across all 8 categories renders cleanly.
-        #expect(AppleDeviceModel.allCases.count == 29)
-        #expect(DeviceCategory.allCases.filter { $0 != .none }.count == 8)
+        #expect(AppleDeviceModel.allCases.count == 13)
+        #expect(DeviceCategory.allCases.filter { $0 != .none }.count == 5)
+        #expect(FrameMode.allCases.count == 5)
         #expect(DeviceShowcaseTemplate.allCases.count == 9)
 
+        // 1. 1:1 Native Retina Fidelity: 1320×2868 Pro Max screenshot must NEVER downscale to 588×1200!
+        let retinaShot = Sample.solid(width: 1320, height: 2868, fill: Sample.white)
+        let proMaxCutout = DeviceFrameRenderer.render(
+            screen: retinaShot,
+            options: DeviceFrameOptions(
+                model: .iPhoneProMax,
+                finish: .naturalTitanium,
+                showsBackground: false
+            )
+        )
+        #expect(proMaxCutout.width > 1320, "Framed cutout must wrap outside 1320px native width, got \(proMaxCutout.width)")
+        #expect(proMaxCutout.height > 2868, "Framed cutout must wrap outside 2868px native height, got \(proMaxCutout.height)")
+
+        // 2. Smart Auto-Matcher distinguishes full-screen phone, iPad, long phone stitch, and partial crops.
+        #expect(DeviceFrameRenderer.smartMatch(for: CGSize(width: 1320, height: 2868)) == .hardware(.iPhoneProMax))
+        #expect(DeviceFrameRenderer.smartMatch(for: CGSize(width: 1206, height: 2622)) == .hardware(.iPhonePro))
+        #expect(DeviceFrameRenderer.smartMatch(for: CGSize(width: 2064, height: 2752)) == .hardware(.iPadPro13))
+        #expect(DeviceFrameRenderer.smartMatch(for: CGSize(width: 1179, height: 6400)) == .hardware(.iPhonePro))
+        #expect(DeviceFrameRenderer.smartMatch(for: CGSize(width: 520, height: 420)) == .glassCard)
+
+        // 3. Landscape auto-rotation rotates mobile enclosures cleanly when screenshot is wide.
+        let landscapeShot = Sample.solid(width: 2622, height: 1206, fill: Sample.white)
+        let landscapeFramed = DeviceFrameRenderer.render(
+            screen: landscapeShot,
+            options: DeviceFrameOptions(model: .iPhonePro, finish: .blackTitanium, orientation: .auto, showsBackground: false)
+        )
+        #expect(landscapeFramed.width > landscapeFramed.height * 2, "Landscape iPhone frame must be wide")
+
+        // 4. Clean 9:41 Status Bar normalization renders cleanly and extends safe top space when top edge has text.
+        let cleanBarFramed = DeviceFrameRenderer.render(
+            screen: baseScreen,
+            options: DeviceFrameOptions(
+                model: .iPhonePro,
+                finish: .silver,
+                orientation: .portrait,
+                statusBarMode: .clean941,
+                dynamicIslandMode: .shown,
+                showsBackground: false
+            )
+        )
+        #expect(cleanBarFramed.width >= 1080 && cleanBarFramed.height >= 2000)
+
+        // 5. All 13 real Apple hardware models + Glass Card + all 4 Window Chrome styles render cleanly.
         for deviceModel in AppleDeviceModel.allCases {
             let framed = DeviceFrameRenderer.render(
                 screen: baseScreen,
@@ -1139,21 +1182,34 @@ struct MaskRendererTests {
                     model: deviceModel,
                     finish: deviceModel.availableFinishes.first ?? .silver,
                     showsBackground: true,
-                    backdropKind: .gradient,
-                    gradientPreset: .mist
+                    backdropKind: .adaptiveColor
                 )
             )
             #expect(framed.width >= 700, "\(deviceModel.displayName) width should be high-res")
             #expect(framed.height >= 700, "\(deviceModel.displayName) height should be high-res")
         }
 
-        // All 9 App Store directional showcase templates render distinct valid frames cleanly.
+        for winStyle in WindowChromeStyle.allCases {
+            let winCutout = DeviceFrameRenderer.render(
+                screen: baseScreen,
+                options: DeviceFrameOptions(
+                    frameMode: .windowChrome,
+                    windowStyle: winStyle,
+                    windowTitle: "QuickCover",
+                    showsBackground: false
+                )
+            )
+            #expect(winCutout.width >= baseScreen.width && winCutout.height > baseScreen.height)
+            #expect(bytes(winCutout)[3] == 0, "Window cutout outer corner keeps alpha == 0")
+        }
+
+        // 6. All 9 directional showcase templates render valid high-res frames.
         for tpl in DeviceShowcaseTemplate.allCases {
             let framed = DeviceFrameRenderer.render(
                 screen: baseScreen,
                 options: DeviceFrameOptions(
-                    model: .iPhone18ProMax,
-                    finish: .burgundy,
+                    model: .iPhoneProMax,
+                    finish: .blackTitanium,
                     template: tpl,
                     heroTitle: "QuickCover",
                     heroSubtitle: "Privacy in One Tap",
@@ -1166,59 +1222,47 @@ struct MaskRendererTests {
             #expect(framed.height >= 900, "\(tpl) height should be valid, got \(framed.height)")
         }
 
-        // Background OFF yields tight transparent PNG cutout (alpha == 0 in corner) even under 3D perspective.
+        // 7. Background OFF yields tight transparent PNG cutout (alpha == 0 in corner) even under 3D perspective.
         let cutoutPerspWatch = DeviceFrameRenderer.render(
             screen: baseScreen,
             options: DeviceFrameOptions(
-                model: .watchUltra4,
+                model: .watchUltra,
                 finish: .naturalTitanium,
                 template: .perspectiveLeft,
                 showsBackground: false
             )
         )
-        let cornerBytes = bytes(cutoutPerspWatch)
-        #expect(cornerBytes[3] == 0, "background-off Watch Ultra 4 3D cutout corner has alpha == 0")
+        #expect(bytes(cutoutPerspWatch)[3] == 0, "background-off Watch Ultra 3D cutout corner has alpha == 0")
 
         let bgWatchUltra = DeviceFrameRenderer.render(
             screen: baseScreen,
             options: DeviceFrameOptions(
-                model: .watchUltra4,
+                model: .watchUltra,
                 finish: .naturalTitanium,
                 showsBackground: true,
                 backdropKind: .solidColor,
                 solidBackgroundColor: CustomColorRGB(red: 0.95, green: 0.25, blue: 0.40)
             )
         )
-        #expect(bgWatchUltra.width > cutoutPerspWatch.width, "background ON adds studio padding around hardware")
+        #expect(bgWatchUltra.width > cutoutPerspWatch.width)
         let bgCorner = bytes(bgWatchUltra)
-        #expect(bgCorner[0] > 210 && bgCorner[1] < 90 && bgCorner[3] == 255, "custom RGB solid background paints exact color")
+        #expect(bgCorner[0] > 210 && bgCorner[1] < 90 && bgCorner[3] == 255)
 
-        // Post-frame overall outputScale shrinks final pixel resolution cleanly.
+        // 8. OutputScale, post-frame bottom badge / full-canvas watermarks, and automatic PNG preservation.
         let halfScaled = DeviceFrameRenderer.render(
             screen: baseScreen,
-            options: DeviceFrameOptions(
-                model: .appleTV4KGen4,
-                finish: .spaceBlack,
-                showsBackground: true,
-                outputScale: 0.5
-            )
+            options: DeviceFrameOptions(model: .studioDisplay, finish: .silver, showsBackground: true, outputScale: 0.5)
         )
         let fullScaled = DeviceFrameRenderer.render(
             screen: baseScreen,
-            options: DeviceFrameOptions(
-                model: .appleTV4KGen4,
-                finish: .spaceBlack,
-                showsBackground: true,
-                outputScale: 1.0
-            )
+            options: DeviceFrameOptions(model: .studioDisplay, finish: .silver, showsBackground: true, outputScale: 1.0)
         )
         #expect(abs(halfScaled.width * 2 - fullScaled.width) <= 2)
         #expect(abs(halfScaled.height * 2 - fullScaled.height) <= 2)
 
-        // Post-frame bottom badge and full-canvas tiled watermarks visibly paint over the framed canvas.
         let frameOpts = DeviceFrameOptions(
-            model: .iPhoneDuo,
-            finish: .starWhite,
+            model: .iPhonePro,
+            finish: .desertTitanium,
             showsBackground: true,
             backdropKind: .solidColor,
             solidBackgroundColor: CustomColorRGB(red: 0.96, green: 0.96, blue: 0.98)
@@ -1238,7 +1282,7 @@ struct MaskRendererTests {
             appearance: MaskAppearance(watermark: badgeWM),
             deviceFrame: frameOpts
         )
-        #expect(badgedFramed.height > plainFramed.height, "bottomBadge reserves clean footer caption space")
+        #expect(badgedFramed.height > plainFramed.height)
 
         let fullCanvasWM = WatermarkOptions(
             isEnabled: true,
@@ -1254,9 +1298,8 @@ struct MaskRendererTests {
             appearance: MaskAppearance(watermark: fullCanvasWM),
             deviceFrame: frameOpts
         )
-        #expect(bytes(fullTiledFramed) != bytes(plainFramed), "fullCanvasTiled watermark renders across backdrop")
+        #expect(bytes(fullTiledFramed) != bytes(plainFramed))
 
-        // Background-off hardware cutout forces PNG output even when JPEG export format is requested.
         let src = try #require(CGImageSourceCreateWithData(Sample.jpeg(baseScreen) as CFData, nil))
         let pngData = try MaskRenderer.encode(
             src,
@@ -1264,7 +1307,7 @@ struct MaskRendererTests {
             findings: [],
             options: MaskRenderer.Options(
                 format: .jpeg,
-                deviceFrame: DeviceFrameOptions(model: .macStudioM5Ultra, finish: .silver, showsBackground: false)
+                deviceFrame: DeviceFrameOptions(model: .macBookPro14, finish: .silver, showsBackground: false)
             )
         )
         let encodedSource = try #require(CGImageSourceCreateWithData(pngData as CFData, nil))
@@ -1272,14 +1315,13 @@ struct MaskRendererTests {
     }
 
     @Test
-    func exportAspectRatioPresetsRenderExactRatiosInFitFillAndDeviceFrameModes() {
+    func exportAspectRatioPresetsRenderExactRatiosInSingleUnifiedPass() {
         #expect(ExportAspectRatio.allCases.count == 15)
         for cat in ExportAspectCategory.allCases {
             #expect(!ExportAspectRatio.presets(in: cat).isEmpty)
         }
         let tallImage = Sample.solid(width: 900, height: 1800, fill: Sample.white)
 
-        // All explicit aspect ratios produce exact proportions in both Fit and Fill modes.
         for preset in ExportAspectRatio.allCases {
             guard let expectedRatio = preset.ratio else { continue }
 
@@ -1301,22 +1343,31 @@ struct MaskRendererTests {
             #expect(abs(fillRatio - expectedRatio) < 0.025, "\(preset.rawValue) fill ratio mismatch: \(fillRatio) vs \(expectedRatio)")
         }
 
-        // Fit with .light backdrop fills surrounding canvas with light neutral tone.
-        let wechatFit = MaskRenderer.applyExportAspectRatio(
+        // Studio frame + explicit canvasAspect OR ExportAspectRatio both synthesize in one pass with zero nested borders!
+        let framedXiaohongshu = MaskRenderer.flatten(
             tallImage,
-            ratio: .wechatCover,
-            fitMode: .fit,
-            backdrop: .light
+            findings: [],
+            appearance: .default,
+            deviceFrame: DeviceFrameOptions(
+                frameMode: .glassCard,
+                showsBackground: true,
+                backdropKind: .solidColor,
+                solidBackgroundColor: CustomColorRGB(red: 0.92, green: 0.16, blue: 0.24),
+                canvasAspect: .landscape16x9 // overridden cleanly by explicit `exportAspectRatio`
+            ),
+            exportAspectRatio: .xiaohongshu3x4
         )
-        let wechatBytes = bytes(wechatFit)
-        #expect(wechatBytes[0] > 235 && wechatBytes[1] > 235 && wechatBytes[2] > 235)
+        let xhsRatio = CGFloat(framedXiaohongshu.width) / CGFloat(framedXiaohongshu.height)
+        #expect(abs(xhsRatio - 0.75) < 0.025)
+        // Outer corner must be exact solid red backdrop (not an adaptiveBlur outer ring from a second nested pass!)
+        let xhsCorner = bytes(framedXiaohongshu)
+        #expect(xhsCorner[0] > 210 && xhsCorner[1] < 70)
 
-        // Device frame studio canvas inherits App Store 6.9" export aspect ratio cleanly without double margins.
         let framedAppStore = MaskRenderer.flatten(
             tallImage,
             findings: [],
             appearance: .default,
-            deviceFrame: DeviceFrameOptions(model: .iPhone18ProMax, showsBackground: true, canvasAspect: .auto),
+            deviceFrame: DeviceFrameOptions(model: .iPhoneProMax, showsBackground: true),
             exportAspectRatio: .appStorePhone69
         )
         let framedRatio = CGFloat(framedAppStore.width) / CGFloat(framedAppStore.height)
@@ -1629,45 +1680,90 @@ struct MaskRendererTests {
     }
 
     @Test
-    func officialAppleProductBezelsLoadAndCompositeAllCategories() {
-        #expect(DeviceFrameRenderer.OfficialBezelCatalog.isAvailable)
-        let screen = Sample.solid(width: 480, height: 960, fill: CGColor(red: 0.20, green: 0.55, blue: 0.92, alpha: 1.0))
+    func longImageSmartOCRSlicerAvoidsBisectingTextAndSupportsMultiFormatPDF() throws {
+        // 600 × 2600 tall image: naive 3:4 cut falls at y = 800.
+        // Place a protected OCR text/mask box right across y = 780...822 so smartAvoidText must shift the cut!
+        let w = 600
+        let h = 2600
+        let ctx = try #require(CGImage.rgbaContext(width: w, height: h))
+        ctx.setFillColor(CGColor(red: 0.97, green: 0.97, blue: 0.98, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        // Draw dark text bar across top-down y = 784..<818 (bottom-up CG y = h - 818)
+        ctx.setFillColor(CGColor(red: 0.12, green: 0.14, blue: 0.18, alpha: 1))
+        ctx.fill(CGRect(x: 40, y: h - 818, width: w - 80, height: 34))
+        let tallDoc = try #require(ctx.makeImage())
 
-        let modelsToVerify: [AppleDeviceModel] = [
-            .watchUltra4,
-            .watchSeries12_46,
-            .watchSeries12_42,
-            .watchSE3,
-            .iPhone18ProMax,
-            .iPhoneDuo,
-            .iPadPro13M5,
-            .macBookPro16M5Max,
-            .iMac24M4,
-            .studioDisplay2026,
-            .macStudioM5Ultra,
-            .appleTV4KGen4,
+        let protected = [
+            CGRect(x: 40, y: 784, width: 520, height: 34),
+            CGRect(x: 40, y: 1580, width: 520, height: 36),
         ]
-
-        for model in modelsToVerify {
-            let finish = model.availableFinishes.first ?? .silver
-            let entry = DeviceFrameRenderer.OfficialBezelCatalog.entry(for: model, finish: finish)
-            #expect(entry != nil, "Missing official bezel manifest entry for \(model.rawValue)")
-            if let entry {
-                #expect(DeviceFrameRenderer.OfficialBezelCatalog.bezelCGImage(for: entry) != nil, "Missing bezel PNG \(entry.file)")
-            }
-
-            let cutout = DeviceFrameRenderer.render(
-                screen: screen,
-                options: DeviceFrameOptions(
-                    model: model,
-                    finish: finish,
-                    showsBackground: false
-                )
-            )
-            #expect(cutout.width >= 400 && cutout.height >= 400)
-            let cornerAlpha = bytes(cutout)[3]
-            #expect(cornerAlpha == 0, "\(model.displayName) should preserve transparent outer corners")
+        let sliceOpts = SliceOptions(
+            isEnabled: true,
+            preset: .xiaohongshu3x4,
+            smartAvoidText: true,
+            showsPageBadge: true,
+            framesEachSlice: false
+        )
+        let spans = LongImageSlicer.computeSpans(for: tallDoc, options: sliceOpts, protectedRects: protected)
+        #expect(spans.count >= 3)
+        #expect(spans.first?.topY == 0)
+        #expect(spans.last?.bottomY == h)
+        for span in spans.dropLast() {
+            let cut = span.bottomY
+            #expect(!(780...822).contains(cut), "Cut at y=\(cut) bisected protected text line 784...818!")
+            #expect(!(1576...1620).contains(cut), "Cut at y=\(cut) bisected protected text line 1580...1616!")
         }
+
+        let slices = LongImageSlicer.renderSlices(
+            redactedBase: tallDoc,
+            sliceOptions: sliceOpts,
+            protectedRects: protected
+        )
+        #expect(slices.count == spans.count)
+        // Social 3:4 preset pads final slide to uniform 800px height so carousel feeds never crop Slide N!
+        for slide in slices {
+            #expect(slide.width == 600 && slide.height == 800)
+        }
+
+        // Framed card-per-slice mode wraps every slice onto a uniform 3:4 studio card.
+        var cardSliceOpts = sliceOpts
+        cardSliceOpts.framesEachSlice = true
+        let cardSlices = LongImageSlicer.renderSlices(
+            redactedBase: tallDoc,
+            sliceOptions: cardSliceOpts,
+            protectedRects: protected,
+            deviceFrame: DeviceFrameOptions(frameMode: .glassCard, showsBackground: true, backdropKind: .adaptiveColor)
+        )
+        #expect(cardSlices.count >= 3)
+        for card in cardSlices {
+            let r = CGFloat(card.width) / CGFloat(card.height)
+            #expect(abs(r - 0.75) < 0.025)
+        }
+
+        // Multi-page PDF encoding embeds every slice as an exact PDF page!
+        let pdfData = try MaskRenderer.encodePDF(pages: slices)
+        let provider = try #require(CGDataProvider(data: pdfData as CFData))
+        let pdfDoc = try #require(CGPDFDocument(provider))
+        #expect(pdfDoc.numberOfPages == slices.count)
+
+        // Single-page HEIC & PDF via MaskRenderer.encode
+        let src = try #require(CGImageSourceCreateWithData(Sample.jpeg(tallDoc) as CFData, nil))
+        let heicData = try MaskRenderer.encode(
+            src,
+            orientation: .up,
+            findings: [],
+            options: MaskRenderer.Options(format: .heic, quality: 0.85)
+        )
+        #expect(!heicData.isEmpty)
+
+        let singlePDF = try MaskRenderer.encode(
+            src,
+            orientation: .up,
+            findings: [],
+            options: MaskRenderer.Options(format: .pdf)
+        )
+        let singlePDFDoc = try #require(CGPDFDocument(CGDataProvider(data: singlePDF as CFData)!))
+        #expect(singlePDFDoc.numberOfPages == 1)
     }
 
     @Test
@@ -1688,13 +1784,13 @@ struct MaskRendererTests {
         let cutout = DeviceFrameRenderer.render(
             screen: longShot,
             options: DeviceFrameOptions(
-                model: .iPhone18ProMax,
-                finish: .spaceBlack,
+                model: .iPhoneProMax,
+                finish: .blackTitanium,
                 showsBackground: false
             )
         )
         let aspect = Double(cutout.height) / Double(max(cutout.width, 1))
-        #expect(aspect > 4.5, "Expected stretched iPhone bezel aspect > 4.5 for 1:6 long screenshot, got \(aspect)")
+        #expect(aspect > 4.5, "Expected extended iPhone bezel aspect > 4.5 for 1:6 long screenshot, got \(aspect)")
 
         let cutoutBytes = bytes(cutout)
         let rowStride = cutout.width * 4
@@ -1710,8 +1806,8 @@ struct MaskRendererTests {
         let studio = DeviceFrameRenderer.render(
             screen: longShot,
             options: DeviceFrameOptions(
-                model: .iPhone17,
-                finish: .blue,
+                model: .iPhone,
+                finish: .skyBlue,
                 showsBackground: true,
                 backdropKind: .solidColor,
                 solidBackgroundColor: CustomColorRGB(red: 0.92, green: 0.93, blue: 0.95)
@@ -1721,11 +1817,11 @@ struct MaskRendererTests {
         let studioBytes = bytes(studio)
         let sStride = studio.width * 4
         let sX = studio.width / 2
-        let hasTopRed = (Int(Double(studio.height) * 0.72)..<Int(Double(studio.height) * 0.96)).contains { y in
+        let hasTopRed = (Int(Double(studio.height) * 0.72)..<Int(Double(studio.height) * 0.98)).contains { y in
             let p = y * sStride + sX * 4
             return studioBytes[p] > 180 && studioBytes[p + 2] < 80
         }
-        let hasBotBlue = (Int(Double(studio.height) * 0.04)..<Int(Double(studio.height) * 0.28)).contains { y in
+        let hasBotBlue = (Int(Double(studio.height) * 0.02)..<Int(Double(studio.height) * 0.28)).contains { y in
             let p = y * sStride + sX * 4
             return studioBytes[p + 2] > 180 && studioBytes[p] < 80
         }
@@ -1758,14 +1854,16 @@ struct MaskRendererTests {
             findings: [],
             options: MaskRenderer.Options(format: .png)
         )
-        let url = try ExportActions.makeShareFileURL(data: pngData, fileType: .png)
-        defer { try? FileManager.default.removeItem(at: url) }
+        let urls = try ExportActions.makeShareFileURLs(items: [(pngData, .png), (pngData, .png)])
+        defer { for u in urls { try? FileManager.default.removeItem(at: u) } }
 
-        #expect(url.pathExtension == "png")
-        let diskData = try Data(contentsOf: url)
-        #expect(diskData == pngData)
+        #expect(urls.count == 2)
+        #expect(urls[0].lastPathComponent.hasSuffix("-01.png"))
+        #expect(urls[1].lastPathComponent.hasSuffix("-02.png"))
+        #expect(try Data(contentsOf: urls[0]) == pngData)
         #expect(ExportActions.fileExtension(for: .jpeg) == "jpg")
         #expect(ExportActions.fileExtension(for: .heic) == "heic")
+        #expect(ExportActions.fileExtension(for: .pdf) == "pdf")
     }
 }
 

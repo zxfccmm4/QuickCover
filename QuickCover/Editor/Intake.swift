@@ -73,7 +73,9 @@ enum Intake {
         options.fetchLimit = 5
         let assets = PHAsset.fetchAssets(with: PHAssetMediaType.image, options: options)
         for index in 0..<assets.count {
-            if let data = await imageData(of: assets.object(at: index)), let source = try? PictureSource(data: data) {
+            let asset = assets.object(at: index)
+            if let data = await imageData(of: asset),
+               let source = try? PictureSource(data: data, assetLocalIdentifier: asset.localIdentifier) {
                 return source
             }
         }
@@ -107,13 +109,13 @@ enum Intake {
         guard status == .authorized || status == .limited else { return nil }
         let fetched = PHAsset.fetchAssets(withLocalIdentifiers: [localIdentifier], options: nil)
         guard let asset = fetched.firstObject, let data = await imageData(of: asset) else { return nil }
-        return try? PictureSource(data: data)
+        return try? PictureSource(data: data, assetLocalIdentifier: asset.localIdentifier)
     }
 
     /// Loads full-resolution original data directly from a `PHAsset`.
     static func picture(asset: PHAsset) async -> PictureSource? {
         guard let data = await imageData(of: asset) else { return nil }
-        return try? PictureSource(data: data)
+        return try? PictureSource(data: data, assetLocalIdentifier: asset.localIdentifier)
     }
 
     /// Loads upright `CGImage` frames in order from already-resolved `PHAsset`s (local-only,

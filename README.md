@@ -23,7 +23,10 @@ QuickCover is an on-device privacy redaction app built for iOS 26+ with native L
   - **Emoji**: Quick dock strip + dark Liquid Glass picker featuring 48 curated stickers across 4 categories (*Faces & Moods*, *Cute Animals*, *Nature & Sparkles*, *Privacy Badges*), Recents, and arbitrary input via the system Emoji keyboard.
 - **Interactive Animations & Magic Particle Effects**: Adding, toggling, drawing, recoloring, changing emojis, and running AI scans trigger 60fps iridescent sweeps, expanding halos, and starlight particle dissolves, paired with an Apple Intelligence-style rim glow while scanning (fully honors Reduce Motion).
 - **Fast Editing & Custom Watermarks**: Tap any uncovered text line to mask it, draw custom rectangles with live pixel dimensions, press and hold the canvas to compare with the original, undo/redo freely, and overlay tiled diagonal watermarks with live preview of text, opacity, and density.
-- **Clean Privacy Export**: Export as lossless PNG or JPEG with EXIF location and device metadata stripped by default, then Save to Photos, Share, or Copy.
+- **1:1 Optical Mockups, Smart Slicing & Clean Export**:
+  - **1:1 Retina Device Framing**: Choose Smart Match, Floating Glass Card, macOS Window Chrome, or 13 Apple hardware frames (5-layer continuous-curvature metallic bezels, anchored non-stretching side buttons, auto portrait/landscape orientation, and `9:41` clean status bar) rendered outward at 1:1 native pixel resolution with zero downscaling.
+  - **OCR-Aware Long-Image Slicing & Adaptive Backdrops**: Split long screenshots into `3:4`, `4:5`, or `9:16` social carousels without cutting through text lines or redaction boxes, paired with dominant-color mesh and CoreImage Gaussian blur studio backdrops.
+  - **Multi-Format Privacy Export & Original Cleanup**: Export as PNG, JPEG, HEIC, or single/multi-page Retina PDF with EXIF metadata stripped by default, quick-export from the editor via long-press, and optionally delete the unredacted original screenshot after saving.
 
 ## How It Works
 
@@ -34,7 +37,7 @@ Three screens, one image at a time.
    - The top status pill shows the active mask count, with quick access to **Watermark** and **Review** (filter by category, toggle individual findings, or cover all text).
    - The bottom toolbar houses **Undo / Redo / Draw Box / Style Tray / Apple Intelligence Scan** and **Export**. Press and hold the sparkle button to run *Smart Detect & Magic Erase* or toggle automatic AI scanning.
    - Press and hold the photo at any time to peek at the unmasked original.
-3. **Export**: Review the preview, active style badge, and privacy summary, then save to Photos, share, or copy.
+3. **Export**: Customize 1:1 device frames, studio backdrops, and smart carousel slices with 100% pinch-zoom inspection (or long-press Export in the editor for instant one-tap copy/save), then Save to Photos, Copy, or Share — with an optional prompt to clean up the unmasked original screenshot.
 
 ## Honest Scope & Limitations
 

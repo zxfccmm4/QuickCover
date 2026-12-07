@@ -1,41 +1,39 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Unified Apple Creative Export Studio:
-/// - **Top Live Preview Stage**: Soft gallery backdrop keeping `CoveredPicture` unobstructed with
-///   hold-to-compare, fluid aspect/backdrop/frame morphing, and a floating glass telemetry strip.
-/// - **5-Tab Studio Dock**: Inline zero-push access to `画幅` (with platform icons & category filters),
-///   `背景` (works with OR without device frame: 18-swatch palette + Hue + ColorPicker, custom gradient
-///   mixer, or custom gallery photo), `外壳` (29 2026 Apple models), `版式` (templates, rounded corners,
-///   shadow & scale), and `导出` (watermark, format, EXIF stripping).
-/// - **Bottom Liquid Glass Action Bar**: Persistent Save / Share / Copy controls.
+/// Refactored 4-Tab Creative Export & Mockup Studio:
+/// - **Live Cached Preview Stage**: 60fps Stage B updates, 100% pinch-zoom & scroll loupe inspector,
+///   and interactive horizontal carousel when Long-Image Smart Slicing is enabled.
+/// - **Unified 4-Tab Studio Dock**:
+///   1. `套壳`: None / Smart Auto-Match / Glass Card / Window Chrome / Real Apple Hardware + `9:41` Clean Status Bar.
+///   2. `背景与画幅`: Unified social/App Store aspect ratios + Adaptive Color Mesh / True Gaussian Blur / Gradient / Solid / Photo backdrops + Layout & Dual-Layer Optical Shadow.
+///   3. `切片与水印`: OCR-aware Long Screenshot Carousel Slicing + Anti-theft / Leica-style Signature Watermark.
+///   4. `格式与隐私`: `PNG / JPEG / HEIC / PDF` + Lossy Quality & Resolution Scale + EXIF Metadata Stripping.
+/// - **Complete Last-Mile Bar**: Primary Save to Photos + 1-Tap Copy to Pasteboard + Share + Post-Save Original Screenshot Cleanup.
 struct ExportScreen: View {
     enum StudioTab: String, CaseIterable, Identifiable {
-        case ratio
-        case backdrop
         case frame
-        case layout
+        case backdrop
+        case slice
         case export
 
         var id: String { rawValue }
 
         var titleKey: String {
             switch self {
-            case .ratio: "export.tab.aspect"
-            case .backdrop: "export.tab.backdrop"
             case .frame: "export.tab.frame"
-            case .layout: "export.tab.layout"
-            case .export: "export.tab.export"
+            case .backdrop: "export.tab.backdropAndRatio"
+            case .slice: "export.tab.sliceAndWatermark"
+            case .export: "export.tab.formatAndPrivacy"
             }
         }
 
         var systemImage: String {
             switch self {
-            case .ratio: "aspectratio"
-            case .backdrop: "paintpalette"
             case .frame: "iphone.and.arrow.forward.inward"
-            case .layout: "square.grid.2x2"
-            case .export: "slider.horizontal.3"
+            case .backdrop: "paintpalette"
+            case .slice: "rectangle.split.1x2"
+            case .export: "doc.badge.gearshape"
             }
         }
     }
@@ -47,20 +45,26 @@ struct ExportScreen: View {
 
     private struct SharePayload: Identifiable {
         let id = UUID()
-        let url: URL
+        let urls: [URL]
     }
 
-    @State private var studioTab: StudioTab = .ratio
-    @State private var aspectCategory: ExportAspectCategory = .all
+    @State private var studioTab: StudioTab = .frame
     @State private var toastText: String?
     @State private var toastShown = false
     @State private var toastTask: Task<Void, Never>?
     @State private var saveFailed = false
     @State private var isSaving = false
+    @State private var isCopying = false
     @State private var isSharing = false
     @State private var sharePayload: SharePayload?
     @State private var renderedPreview: CGImage?
+    @State private var renderedSlices: [CGImage] = []
+    @State private var estimatedBytesText: String = ""
     @State private var showsWatermarkSheet = false
+
+    @State private var showsDeleteOriginalPrompt = false
+    @State private var originalDeleted = false
+    @State private var isDeletingOriginal = false
 
     @State private var successFeedbackCount = 0
     @State private var errorFeedbackCount = 0
@@ -94,15 +98,20 @@ struct ExportScreen: View {
         )
     }
 
+    private var resolvedTargetUTType: UTType {
+        model.resolvedExportUTType()
+    }
+
+    private var isPDFExport: Bool {
+        resolvedTargetUTType == .pdf
+    }
+
     private var resolvedFormatBadge: String {
-        if model.deviceFrame.needsPNG {
-            return "PNG"
-        }
-        let target = model.preferences.exportFormat.utType(original: model.picture.fileType)
-        if target == .png { return "PNG" }
-        if target == .heic { return "HEIC" }
-        if target == .jpeg { return "JPEG" }
-        return target.preferredFilenameExtension?.uppercased() ?? "IMAGE"
+        if resolvedTargetUTType == .pdf { return "PDF" }
+        if resolvedTargetUTType == .png { return "PNG" }
+        if resolvedTargetUTType == .heic { return "HEIC" }
+        if resolvedTargetUTType == .jpeg { return "JPEG" }
+        return resolvedTargetUTType.preferredFilenameExtension?.uppercased() ?? "IMAGE"
     }
 
     private var previewAspect: CGFloat {
@@ -110,42 +119,58 @@ struct ExportScreen: View {
     }
 
     private var outputDimensionText: String {
-        if let rendered = renderedPreview, (model.deviceFrame.isStudioCanvasActive || model.exportAspectRatio != .original) {
-            return "\(rendered.width) × \(rendered.height) · \(resolvedFormatBadge)"
+        let baseStr: String
+        if model.sliceOptions.isEnabled && renderedSlices.count > 1 {
+            baseStr = "\(L10n.sliceCountBadge(renderedSlices.count)) · \(resolvedFormatBadge)"
+        } else if let rendered = renderedPreview {
+            // Estimate exact full-res output size from preview-to-full scale
+            let approxMul = max(1.0, model.size.width / max(CGFloat(model.preview.width), 1))
+            let usesFullScale = !model.deviceFrame.isStudioCanvasActive && model.exportAspectRatio == .original
+            let w: Int
+            let h: Int
+            if usesFullScale {
+                let s = model.deviceFrame.outputScale
+                w = Int((model.size.width * s).rounded())
+                h = Int((model.size.height * s).rounded())
+            } else if approxMul > 1.05 && !model.isLongImage {
+                w = Int((CGFloat(rendered.width) * min(approxMul, 1.8)).rounded())
+                h = Int((CGFloat(rendered.height) * min(approxMul, 1.8)).rounded())
+            } else {
+                w = rendered.width
+                h = rendered.height
+            }
+            baseStr = "\(w) × \(h) · \(resolvedFormatBadge)"
+        } else {
+            let scale = model.deviceFrame.outputScale
+            let w = Int((model.size.width * scale).rounded())
+            let h = Int((model.size.height * scale).rounded())
+            baseStr = "\(w) × \(h) · \(resolvedFormatBadge)"
         }
-        let scale = model.deviceFrame.outputScale
-        let w = Int((model.size.width * scale).rounded())
-        let h = Int((model.size.height * scale).rounded())
-        return "\(w) × \(h) · \(resolvedFormatBadge)"
-    }
-
-    private var usesNativeDeviceStudioAspect: Bool {
-        model.deviceFrame.isStudioCanvasActive && model.deviceFrame.showsBackground && model.deviceFrame.canvasAspect == .auto
+        if !estimatedBytesText.isEmpty {
+            return "\(baseStr) · ~\(estimatedBytesText)"
+        }
+        return baseStr
     }
 
     private var hasStudioEdits: Bool {
-        model.exportAspectRatio != .original || model.deviceFrame != .none || model.watermark.isEnabled
-    }
-
-    private var visibleAspectPresets: [ExportAspectRatio] {
-        ExportAspectRatio.presets(in: aspectCategory)
+        model.exportAspectRatio != .original
+            || model.deviceFrame != .none
+            || model.watermark.isEnabled
+            || model.sliceOptions.isEnabled
     }
 
     var body: some View {
         let facts = facts
 
         GeometryReader { geo in
-            let stageHeight = max(210, min(335, geo.size.height * 0.43))
+            let stageHeight = max(225, min(355, geo.size.height * 0.44))
 
             ZStack(alignment: .top) {
                 VStack(spacing: 0) {
-                    // 1. Pinned Live Gallery Preview Stage
-                    pinnedPreviewStage(
-                        width: geo.size.width,
-                        height: stageHeight
-                    )
+                    // 1. Pinned Live Gallery Preview Stage (Zoomable + Carousel Slice Preview)
+                    pinnedPreviewStage(width: geo.size.width, height: stageHeight)
 
-                    // 2. Unified 5-Tab Studio Control Dock
+                    // 2. Unified 4-Tab Studio Control Dock
                     VStack(spacing: 0) {
                         studioTabStrip
                             .padding(.horizontal, Metrics.pageInset)
@@ -155,12 +180,6 @@ struct ExportScreen: View {
                         ScrollView {
                             VStack(spacing: 12) {
                                 switch studioTab {
-                                case .ratio:
-                                    ratioInspectorContent
-                                case .backdrop:
-                                    StudioBackdropPanel {
-                                        selectionFeedbackCount += 1
-                                    }
                                 case .frame:
                                     StudioDeviceFramePanel(
                                         onSelectionFeedback: { selectionFeedbackCount += 1 },
@@ -170,10 +189,16 @@ struct ExportScreen: View {
                                             }
                                         }
                                     )
-                                case .layout:
-                                    StudioLayoutPanel {
+                                case .backdrop:
+                                    StudioBackdropPanel {
                                         selectionFeedbackCount += 1
                                     }
+                                case .slice:
+                                    StudioSliceAndWatermarkPanel(
+                                        sliceCount: max(1, renderedSlices.count),
+                                        onOpenWatermarkSheet: { showsWatermarkSheet = true },
+                                        onSelectionFeedback: { selectionFeedbackCount += 1 }
+                                    )
                                 case .export:
                                     exportSettingsInspectorContent(facts: facts)
                                 }
@@ -212,6 +237,7 @@ struct ExportScreen: View {
                             model.exportAspectRatio = .original
                             model.deviceFrame = .none
                             model.watermark.isEnabled = false
+                            model.sliceOptions = .off
                         }
                         selectionFeedbackCount += 1
                     } label: {
@@ -236,13 +262,16 @@ struct ExportScreen: View {
                 .environment(model)
         }
         .sheet(item: $sharePayload) { payload in
-            ShareActivitySheet(fileURL: payload.url) {
+            ShareActivitySheet(fileURLs: payload.urls) {
                 sharePayload = nil
             }
         }
         .sensoryFeedback(.success, trigger: successFeedbackCount)
         .sensoryFeedback(.error, trigger: errorFeedbackCount)
         .sensoryFeedback(.selection, trigger: selectionFeedbackCount)
+        .task(id: byteEstimateTriggerKey) {
+            await refreshEstimatedByteCount()
+        }
         .onChange(of: saveFailed) { _, failed in
             if failed { AccessibilityNotification.Announcement(L10n.text("6.4.2")).post() }
         }
@@ -251,12 +280,16 @@ struct ExportScreen: View {
     // MARK: - Top Pinned Live Preview Stage
 
     private func pinnedPreviewStage(width: CGFloat, height: CGFloat) -> some View {
-        let maxImgH = max(130, height - 54)
-        let targetSize = PictureFit.size(
-            aspect: previewAspect,
-            maxWidth: max(44, width - 38),
-            maxHeight: maxImgH
-        )
+        let maxImgH = max(136, height - 52)
+        let targetSize: CGSize = if model.sliceOptions.isEnabled && renderedSlices.count > 1 {
+            CGSize(width: max(120, width - 24), height: maxImgH)
+        } else {
+            PictureFit.size(
+                aspect: previewAspect,
+                maxWidth: max(44, width - 36),
+                maxHeight: maxImgH
+            )
+        }
 
         return ZStack(alignment: .bottom) {
             LinearGradient(
@@ -271,12 +304,16 @@ struct ExportScreen: View {
             CoveredPicture(
                 editor: model,
                 size: CGSize(
-                    width: max(44, min(targetSize.width, width - 36)),
+                    width: max(64, min(targetSize.width, width - 24)),
                     height: max(120, min(targetSize.height, maxImgH))
-                )
-            ) { rendered in
-                renderedPreview = rendered
-            }
+                ),
+                onRendered: { rendered in
+                    renderedPreview = rendered
+                },
+                onSlicesRendered: { slices in
+                    renderedSlices = slices
+                }
+            )
             .copyableTransferable([shareItem])
             .padding(.top, 8)
             .padding(.bottom, 34)
@@ -288,7 +325,7 @@ struct ExportScreen: View {
         .frame(height: height)
     }
 
-    // MARK: - Unified 5-Tab Studio Bar
+    // MARK: - Unified 4-Tab Studio Bar
 
     private var studioTabStrip: some View {
         HStack(spacing: 4) {
@@ -316,7 +353,7 @@ struct ExportScreen: View {
                         Text(LocalizedStringKey(tab.titleKey))
                             .font(.system(size: 11, weight: active ? .semibold : .medium))
                             .lineLimit(1)
-                            .minimumScaleFactor(0.85)
+                            .minimumScaleFactor(0.82)
                     }
                     .foregroundStyle(active ? .white : Theme.secondaryLabel)
                     .frame(maxWidth: .infinity, minHeight: 48)
@@ -341,282 +378,127 @@ struct ExportScreen: View {
 
     private func tabHasActiveIndicator(_ tab: StudioTab) -> Bool {
         switch tab {
-        case .ratio:
-            model.exportAspectRatio != .original
-        case .backdrop:
-            model.deviceFrame.isStudioCanvasActive && model.deviceFrame.showsBackground
         case .frame:
             model.deviceFrame.isActive
-        case .layout:
-            model.deviceFrame.isStudioCanvasActive && (model.deviceFrame.template != .centered || model.deviceFrame.outputScale < 0.99)
+        case .backdrop:
+            model.exportAspectRatio != .original || (model.deviceFrame.isStudioCanvasActive && model.deviceFrame.showsBackground)
+        case .slice:
+            model.sliceOptions.isEnabled || model.watermark.isActive
         case .export:
-            model.watermark.isActive
+            model.preferences.exportFormat != .original || model.deviceFrame.outputScale < 0.99
         }
     }
 
-    // MARK: - Studio Tab 1: Categorized Aspect Ratios + Platform Brand Badges
-
-    private var ratioInspectorContent: some View {
-        let cardShape = ConcentricRectangle(corners: .concentric(minimum: 18), isUniform: true)
-        return VStack(spacing: 12) {
-            // Category filter pills (全部 / 社媒平台 / App Store / 通用比例)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(ExportAspectCategory.allCases) { cat in
-                        let selected = aspectCategory == cat
-                        Button {
-                            withAnimation(.snappy(duration: 0.22)) {
-                                aspectCategory = cat
-                            }
-                            selectionFeedbackCount += 1
-                        } label: {
-                            HStack(spacing: 5) {
-                                Image(systemName: cat.systemImage)
-                                    .font(.caption.weight(.semibold))
-                                Text(LocalizedStringKey(cat.titleKey))
-                                    .font(.caption.weight(.semibold))
-                            }
-                            .foregroundStyle(selected ? .white : Theme.body)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
-                            .background(Capsule().fill(selected ? Theme.accentButton : Theme.fill))
-                        }
-                        .buttonStyle(PressStyle(scale: 0.95))
-                    }
-                }
-                .padding(.vertical, 2)
-            }
-
-            // Visual Cards with Custom Brand Icons + Proportion Tags
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
-                    ForEach(visibleAspectPresets) { preset in
-                        let selected = model.exportAspectRatio == preset
-                        Button {
-                            withAnimation(.snappy(duration: 0.24)) {
-                                model.exportAspectRatio = preset
-                            }
-                            selectionFeedbackCount += 1
-                        } label: {
-                            AspectRatioVisualCard(preset: preset, isSelected: selected)
-                        }
-                        .buttonStyle(PressStyle(scale: 0.95))
-                    }
-                }
-                .padding(.vertical, 2)
-            }
-
-            // Fit/Fill + Backdrop Swatches when non-original aspect ratio selected without studio canvas override
-            if model.exportAspectRatio != .original && !usesNativeDeviceStudioAspect {
-                VStack(spacing: 10) {
-                    HStack(spacing: 10) {
-                        Picker("", selection: Binding<ExportAspectFitMode>(
-                            get: { model.exportAspectFit },
-                            set: { newFit in
-                                withAnimation(.snappy(duration: 0.22)) {
-                                    model.exportAspectFit = newFit
-                                }
-                                selectionFeedbackCount += 1
-                            }
-                        )) {
-                            ForEach(ExportAspectFitMode.allCases) { fitMode in
-                                Text(LocalizedStringKey(fitMode.titleKey)).tag(fitMode)
-                            }
-                        }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        .frame(maxWidth: 175)
-
-                        Spacer(minLength: 4)
-
-                        if model.exportAspectFit == .fit && !model.deviceFrame.needsPNG {
-                            HStack(spacing: 7) {
-                                ForEach(ExportAspectBackdrop.allCases) { bg in
-                                    let active = model.exportAspectBackdrop == bg
-                                    Button {
-                                        withAnimation(.snappy(duration: 0.2)) {
-                                            model.exportAspectBackdrop = bg
-                                        }
-                                        selectionFeedbackCount += 1
-                                    } label: {
-                                        aspectBackdropDot(for: bg, active: active)
-                                    }
-                                    .buttonStyle(.plain)
-                                    .accessibilityLabel(LocalizedStringKey(bg.titleKey))
-                                }
-                            }
-                        }
-                    }
-
-                    if model.exportAspectFit == .fit && !model.deviceFrame.isStudioCanvasActive {
-                        Divider()
-                        Button {
-                            withAnimation(.snappy(duration: 0.22)) {
-                                model.deviceFrame.enableFramelessBackdrop = true
-                                model.deviceFrame.showsBackground = true
-                                studioTab = .backdrop
-                            }
-                            selectionFeedbackCount += 1
-                        } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: "paintpalette.fill")
-                                    .font(.caption.weight(.semibold))
-                                Text("export.customizeBackdrop")
-                                    .font(.caption.weight(.semibold))
-                                Spacer()
-                                Image(systemName: "chevron.right")
-                                    .font(.caption2.weight(.semibold))
-                            }
-                            .foregroundStyle(Theme.accent)
-                            .contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(14)
-                .background(cardShape.fill(Theme.card))
-                .overlay(cardShape.stroke(Theme.cardBorder(for: colorScheme), lineWidth: 0.5))
-                .transition(.opacity.combined(with: .move(edge: .top)))
-            }
-
-            Text("6.1.2")
-                .font(.footnote)
-                .foregroundStyle(Theme.secondaryLabel)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 4)
-        }
-        .animation(.snappy(duration: 0.24), value: model.exportAspectRatio)
-        .animation(.snappy(duration: 0.22), value: model.exportAspectFit)
-        .animation(.snappy(duration: 0.22), value: aspectCategory)
-    }
-
-    @ViewBuilder
-    private func aspectBackdropDot(for bg: ExportAspectBackdrop, active: Bool) -> some View {
-        let base = Circle()
-            .frame(width: 24, height: 24)
-            .overlay(
-                Circle().stroke(
-                    active ? Theme.accent : Theme.cardBorder(for: colorScheme),
-                    lineWidth: active ? 2.5 : 1
-                )
-            )
-        switch bg {
-        case .adaptiveBlur:
-            Circle()
-                .fill(AppleIntelligencePalette.linearGradient)
-                .frame(width: 24, height: 24)
-                .overlay(
-                    Circle().stroke(
-                        active ? Theme.accent : Theme.cardBorder(for: colorScheme),
-                        lineWidth: active ? 2.5 : 1
-                    )
-                )
-        case .light:
-            base.foregroundStyle(Color(red: 0.94, green: 0.94, blue: 0.96))
-        case .dark:
-            base.foregroundStyle(Color(red: 0.12, green: 0.12, blue: 0.14))
-        case .white:
-            base.foregroundStyle(.white)
-        }
-    }
-
-    // MARK: - Studio Tab 5: Watermark, Export Format & Privacy Controls
+    // MARK: - Studio Tab 4: Format, Quality, Scale & Privacy Controls
 
     private func exportSettingsInspectorContent(facts: ExportFacts) -> some View {
         let cardShape = ConcentricRectangle(corners: .concentric(minimum: 18), isUniform: true)
-        return VStack(spacing: 10) {
-            HStack(spacing: 12) {
-                Button {
-                    showsWatermarkSheet = true
-                } label: {
-                    HStack(spacing: 12) {
-                        IconTile(
-                            systemImage: "checkerboard.shield",
-                            ground: (model.watermark.isActive ? Theme.accent : Color.teal)
-                                .opacity(colorScheme == .dark ? 0.22 : 0.12),
-                            tint: model.watermark.isActive ? Theme.accent : .teal
-                        )
+        let supportsQuality = model.preferences.exportFormat.supportsQuality(original: model.picture.fileType) && !model.deviceFrame.needsPNG
 
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("export.watermarkRow")
-                                .font(.body)
-                                .foregroundStyle(Theme.body)
-                            if model.watermark.isActive {
-                                Text(LocalizedStringKey(model.watermark.placement.titleKey))
-                                    .font(.footnote.weight(.medium))
-                                    .foregroundStyle(Theme.accent)
-                                    .lineLimit(1)
-                            } else {
-                                Text("export.watermarkCardSub")
-                                    .font(.footnote)
-                                    .foregroundStyle(Theme.secondaryLabel)
-                                    .lineLimit(1)
+        return VStack(spacing: 10) {
+            VStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 10) {
+                        IconTile(
+                            systemImage: "doc.badge.gearshape",
+                            ground: Color.blue.opacity(colorScheme == .dark ? 0.22 : 0.12),
+                            tint: .blue
+                        )
+                        Text("export.format")
+                            .font(.body)
+                            .foregroundStyle(Theme.body)
+                        Spacer()
+                        if model.deviceFrame.needsPNG && model.preferences.exportFormat != .pdf {
+                            Text("PNG · Alpha")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(Theme.accent)
+                        }
+                    }
+
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 7) {
+                            ForEach(ExportFormat.allCases) { format in
+                                let selected = model.preferences.exportFormat == format
+                                Button {
+                                    exportFormat.wrappedValue = format
+                                } label: {
+                                    Text(LocalizedStringKey(format.titleKey))
+                                        .font(.caption.weight(selected ? .semibold : .medium))
+                                        .foregroundStyle(selected ? .white : Theme.body)
+                                        .padding(.horizontal, 13)
+                                        .padding(.vertical, 7)
+                                        .background(Capsule().fill(selected ? Theme.accentButton : Theme.fill))
+                                }
+                                .buttonStyle(PressStyle(scale: 0.95))
                             }
                         }
-
-                        Spacer(minLength: 4)
                     }
-                    .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
 
-                if !model.watermark.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    Toggle("", isOn: Binding(
-                        get: { model.watermark.isEnabled },
-                        set: { newVal in
-                            model.watermark.isEnabled = newVal
-                            selectionFeedbackCount += 1
+                if supportsQuality {
+                    Divider()
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Label("export.quality", systemImage: "sparkles")
+                                .font(.subheadline)
+                            Spacer()
+                            Text(verbatim: "\(Int((model.preferences.exportQuality * 100).rounded()))%")
+                                .font(.footnote.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(Theme.secondaryLabel)
+                                .contentTransition(.numericText())
                         }
-                    ))
-                    .labelsHidden()
-                    .tint(Theme.accent)
+                        Slider(
+                            value: Binding(
+                                get: { model.preferences.exportQuality },
+                                set: { model.setExportQuality($0) }
+                            ),
+                            in: 0.65...1.00,
+                            step: 0.05
+                        )
+                        .tint(Theme.accent)
+                    }
                 }
 
-                Button {
-                    showsWatermarkSheet = true
-                } label: {
-                    Image(systemName: "chevron.right")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Theme.tertiary)
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .background(cardShape.fill(Theme.card))
-            .overlay(cardShape.stroke(Theme.cardBorder(for: colorScheme), lineWidth: 0.5))
+                Divider()
 
-            VStack(spacing: 0) {
-                HStack(spacing: 12) {
-                    IconTile(
-                        systemImage: "doc.badge.gearshape",
-                        ground: Color.blue.opacity(colorScheme == .dark ? 0.22 : 0.12),
-                        tint: .blue
-                    )
-
-                    Text("export.format")
-                        .font(.body)
-                        .foregroundStyle(Theme.body)
-
-                    Spacer(minLength: 8)
-
-                    Picker("export.format", selection: exportFormat) {
-                        ForEach(ExportFormat.allCases) { format in
-                            Text(LocalizedStringKey(format.titleKey)).tag(format)
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Label("frame.outputScale", systemImage: "aspectratio")
+                            .font(.subheadline)
+                        Spacer()
+                        Text(verbatim: "\(Int((model.deviceFrame.outputScale * 100).rounded()))%")
+                            .font(.footnote.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(Theme.secondaryLabel)
+                            .contentTransition(.numericText())
+                    }
+                    HStack(spacing: 8) {
+                        ForEach([1.0, 0.75, 0.5], id: \.self) { preset in
+                            let isCurrent = abs(model.deviceFrame.outputScale - preset) < 0.01
+                            Button {
+                                model.deviceFrame.outputScale = preset
+                                selectionFeedbackCount += 1
+                            } label: {
+                                Text(verbatim: "\(Int(preset * 100))%")
+                                    .font(.caption.weight(isCurrent ? .semibold : .medium))
+                                    .foregroundStyle(isCurrent ? .white : Theme.body)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 6)
+                                    .background(Capsule().fill(isCurrent ? Theme.accentButton : Theme.fill))
+                            }
+                            .buttonStyle(PressStyle(scale: 0.95))
                         }
                     }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .frame(maxWidth: 190)
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .frame(minHeight: Metrics.rowMinHeight)
 
-                Divider().padding(.leading, 56)
+                Divider()
 
                 ExportToggleRow(title: "6.2.1", footnote: facts.footnote, isOn: stripMetadata)
+                    .padding(.horizontal, -14)
             }
+            .padding(.horizontal, 14)
+            .padding(.top, 12)
+            .padding(.bottom, 4)
             .background(cardShape.fill(Theme.card))
             .overlay(cardShape.stroke(Theme.cardBorder(for: colorScheme), lineWidth: 0.5))
 
@@ -649,7 +531,7 @@ struct ExportScreen: View {
         }
     }
 
-    // MARK: - Floating Telemetry Pill
+    // MARK: - Floating Telemetry & Long-Image Quick Pill
 
     private var privacySummaryStrip: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -663,26 +545,32 @@ struct ExportScreen: View {
                     .padding(.vertical, 4)
                     .background(.ultraThinMaterial, in: Capsule())
 
-                if model.exportAspectRatio != .original {
-                    Text(LocalizedStringKey(model.exportAspectRatio.titleKey))
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Theme.accent)
-                        .fixedSize()
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(.ultraThinMaterial, in: Capsule())
+                if model.isLongImage && !model.sliceOptions.isEnabled {
+                    Button {
+                        withAnimation(.snappy(duration: 0.22)) {
+                            model.sliceOptions.isEnabled = true
+                            studioTab = .slice
+                        }
+                        selectionFeedbackCount += 1
+                    } label: {
+                        Label("slice.quickChip", systemImage: "rectangle.split.1x2.fill")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.orange)
+                            .fixedSize()
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(.ultraThinMaterial, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
                 }
 
-                if let deviceModel = model.deviceFrame.model {
-                    Label(deviceModel.displayName, systemImage: deviceModel.systemImage)
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Theme.accent)
-                        .fixedSize()
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(.ultraThinMaterial, in: Capsule())
-                } else if model.deviceFrame.enableFramelessBackdrop && model.deviceFrame.showsBackground {
-                    Label(LocalizedStringKey(model.deviceFrame.backdropKind.titleKey), systemImage: "paintpalette")
+                if model.deviceFrame.isActive {
+                    let badgeLabel: String = switch model.deviceFrame.resolvedTarget(for: model.size) {
+                    case .hardware(let hw): hw.displayName
+                    case .windowChrome: L10n.text("frame.mode.windowChrome")
+                    case .glassCard, .none: L10n.text("frame.mode.glassCard")
+                    }
+                    Label(badgeLabel, systemImage: model.deviceFrame.frameMode.systemImage)
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(Theme.accent)
                         .fixedSize()
@@ -705,11 +593,12 @@ struct ExportScreen: View {
         }
     }
 
-    // MARK: - Compact Single-Row Bottom Action Bar
+    // MARK: - Complete 3-Action Bottom Bar + Post-Save Original Cleanup
 
     private var bottomActionBar: some View {
-        GlassEffectContainer(spacing: 10) {
-            VStack(spacing: 10) {
+        let isBusyAny = isSaving || isCopying || isSharing
+        return GlassEffectContainer(spacing: 10) {
+            VStack(spacing: 8) {
                 if saveFailed {
                     NoticeBar(
                         systemImage: "exclamationmark.circle.fill",
@@ -720,26 +609,75 @@ struct ExportScreen: View {
                         TextButton(title: "6.4.3") { save() }
                     }
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
+                } else if showsDeleteOriginalPrompt && !originalDeleted, let assetID = model.picture.assetLocalIdentifier {
+                    HStack(spacing: 10) {
+                        Image(systemName: "trash.slash.fill")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.orange)
+                        Text("export.deleteOriginalHint")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(Theme.body)
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                        Button {
+                            deleteOriginal(assetID: assetID)
+                        } label: {
+                            if isDeletingOriginal {
+                                ProgressView().controlSize(.mini)
+                            } else {
+                                Text("export.deleteOriginalAction")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.red)
+                            }
+                        }
+                        .disabled(isDeletingOriginal)
+
+                        Button {
+                            withAnimation(.snappy(duration: 0.2)) {
+                                showsDeleteOriginalPrompt = false
+                            }
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(Theme.secondaryLabel)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(Capsule().fill(Theme.card))
+                    .overlay(Capsule().stroke(Theme.cardBorder(for: colorScheme), lineWidth: 0.5))
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
 
                 HStack(spacing: 10) {
-                    PrimaryButton(
-                        title: "6.1.3",
-                        systemImage: "square.and.arrow.down",
-                        isBusy: isSaving
-                    ) {
-                        save()
+                    if isPDFExport {
+                        PrimaryButton(
+                            title: "export.saveOrSharePDF",
+                            systemImage: "doc.richtext",
+                            isBusy: isSharing
+                        ) {
+                            share()
+                        }
+                    } else {
+                        PrimaryButton(
+                            title: model.sliceOptions.isEnabled && renderedSlices.count > 1 ? "export.saveAllSlices" : "6.1.3",
+                            systemImage: "square.and.arrow.down",
+                            isBusy: isSaving
+                        ) {
+                            save()
+                        }
                     }
 
+                    // Dedicated 1-Tap Copy Button (Paste directly into WeChat / Slack / Notion / Telegram!)
                     Button {
-                        share()
+                        copyToPasteboard()
                     } label: {
                         Group {
-                            if isSharing {
-                                ProgressView()
-                                    .controlSize(.small)
+                            if isCopying {
+                                ProgressView().controlSize(.small)
                             } else {
-                                Image(systemName: "square.and.arrow.up")
+                                Image(systemName: "doc.on.doc")
                                     .font(.body.weight(.semibold))
                             }
                         }
@@ -748,8 +686,29 @@ struct ExportScreen: View {
                         .glassEffect(.regular.interactive(), in: .circle)
                     }
                     .buttonStyle(PressStyle(scale: 0.94))
-                    .disabled(isSharing || isSaving)
-                    .accessibilityLabel("6.1.4")
+                    .disabled(isBusyAny)
+                    .accessibilityLabel("export.copyButton")
+
+                    if !isPDFExport {
+                        Button {
+                            share()
+                        } label: {
+                            Group {
+                                if isSharing {
+                                    ProgressView().controlSize(.small)
+                                } else {
+                                    Image(systemName: "square.and.arrow.up")
+                                        .font(.body.weight(.semibold))
+                                }
+                            }
+                            .frame(width: 50, height: 50)
+                            .contentShape(.circle)
+                            .glassEffect(.regular.interactive(), in: .circle)
+                        }
+                        .buttonStyle(PressStyle(scale: 0.94))
+                        .disabled(isBusyAny)
+                        .accessibilityLabel("6.1.4")
+                    }
                 }
             }
             .padding(.horizontal, Metrics.pageInset)
@@ -757,9 +716,43 @@ struct ExportScreen: View {
             .padding(.bottom, 12)
         }
         .animation(.snappy(duration: 0.25), value: saveFailed)
+        .animation(.snappy(duration: 0.24), value: showsDeleteOriginalPrompt)
     }
 
-    // MARK: - Actions
+    // MARK: - Actions & Byte Telemetry
+
+    private var byteEstimateTriggerKey: String {
+        let w = renderedPreview?.width ?? 0
+        let h = renderedPreview?.height ?? 0
+        let q = Int((model.preferences.exportQuality * 100).rounded())
+        return "\(w)x\(h)-\(resolvedFormatBadge)-\(q)-\(renderedSlices.count)-\(model.sliceOptions.isEnabled)"
+    }
+
+    @MainActor
+    private func refreshEstimatedByteCount() async {
+        guard let sample = renderedPreview else {
+            estimatedBytesText = ""
+            return
+        }
+        let targetType = resolvedTargetUTType
+        let quality = model.preferences.exportQuality
+        let sliceCount = model.sliceOptions.isEnabled ? max(1, renderedSlices.count) : 1
+        let areaScale: Double = {
+            let fullArea = Double(model.size.width * model.size.height) * (model.deviceFrame.outputScale * model.deviceFrame.outputScale)
+            let sampleArea = Double(max(1, sample.width * sample.height))
+            return max(1.0, min(fullArea / sampleArea, 6.0))
+        }()
+
+        let bytes = await Task.detached(priority: .utility) { () -> Int in
+            guard let sampleData = try? MaskRenderer.encodeCGImage(sample, targetType: targetType, quality: quality) else {
+                return 0
+            }
+            return Int((Double(sampleData.count) * pow(areaScale, 0.72) * Double(sliceCount)).rounded())
+        }.value
+
+        guard !Task.isCancelled else { return }
+        estimatedBytesText = ExportActions.formattedByteCount(bytes)
+    }
 
     private func switchToSolid() {
         selectionFeedbackCount += 1
@@ -774,14 +767,35 @@ struct ExportScreen: View {
         Task { @MainActor in
             defer { isSaving = false }
             do {
-                let data = try await model.exportData()
-                try await ExportActions.saveToPhotos(data)
+                let payloads = try await model.exportPayloads()
+                let photoPayloads = payloads.filter { $0.fileType != .pdf }.map(\.data)
+                try await ExportActions.saveMultipleToPhotos(photoPayloads)
                 saveFailed = false
                 successFeedbackCount += 1
-                showToast("6.4.1")
+                showToast(photoPayloads.count > 1 ? "export.toastSavedSlices" : "6.4.1")
+                if model.picture.assetLocalIdentifier != nil && !originalDeleted {
+                    showsDeleteOriginalPrompt = true
+                }
             } catch {
                 errorFeedbackCount += 1
                 saveFailed = true
+            }
+        }
+    }
+
+    private func copyToPasteboard() {
+        guard !isCopying else { return }
+        isCopying = true
+        Task { @MainActor in
+            defer { isCopying = false }
+            do {
+                let payloads = try await model.exportPayloads()
+                let mapped: [(data: Data, fileType: UTType?)] = payloads.map { ($0.data, $0.fileType) }
+                ExportActions.copyMultiple(mapped)
+                successFeedbackCount += 1
+                showToast("6.4.4")
+            } catch {
+                errorFeedbackCount += 1
             }
         }
     }
@@ -792,15 +806,32 @@ struct ExportScreen: View {
         Task { @MainActor in
             defer { isSharing = false }
             do {
-                let data = try await model.exportData()
-                let targetType: UTType = model.deviceFrame.needsPNG
-                    ? .png
-                    : model.preferences.exportFormat.utType(original: model.picture.fileType)
-                let url = try ExportActions.makeShareFileURL(data: data, fileType: targetType)
-                sharePayload = SharePayload(url: url)
+                let payloads = try await model.exportPayloads()
+                let mapped: [(data: Data, fileType: UTType?)] = payloads.map { ($0.data, $0.fileType) }
+                let urls = try ExportActions.makeShareFileURLs(items: mapped)
+                sharePayload = SharePayload(urls: urls)
                 selectionFeedbackCount += 1
             } catch {
                 errorFeedbackCount += 1
+            }
+        }
+    }
+
+    private func deleteOriginal(assetID: String) {
+        guard !isDeletingOriginal else { return }
+        isDeletingOriginal = true
+        Task { @MainActor in
+            defer { isDeletingOriginal = false }
+            do {
+                let deleted = try await ExportActions.deleteOriginalAsset(localIdentifier: assetID)
+                if deleted {
+                    originalDeleted = true
+                    showsDeleteOriginalPrompt = false
+                    successFeedbackCount += 1
+                    showToast("export.toastDeletedOriginal")
+                }
+            } catch {
+                // User cancelled native iOS confirmation dialog or permission denied — leave state intact cleanly.
             }
         }
     }
@@ -823,48 +854,5 @@ struct ExportScreen: View {
     private static func aspect(of image: CGImage) -> CGFloat {
         guard image.height > 0 else { return 1 }
         return CGFloat(image.width) / CGFloat(image.height)
-    }
-}
-
-private struct AspectRatioVisualCard: View {
-    let preset: ExportAspectRatio
-    let isSelected: Bool
-    @Environment(\.colorScheme) private var colorScheme
-
-    var body: some View {
-        VStack(spacing: 7) {
-            PlatformAspectBadgeView(preset: preset, size: 32)
-
-            VStack(spacing: 1) {
-                Text(LocalizedStringKey(preset.titleKey))
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(isSelected ? .white : Theme.body)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-
-                if let badge = preset.ratioBadge {
-                    Text(verbatim: badge)
-                        .font(.system(size: 10, weight: .medium).monospacedDigit())
-                        .foregroundStyle(isSelected ? .white.opacity(0.90) : Theme.secondaryLabel)
-                } else {
-                    Text(verbatim: "Auto")
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(isSelected ? .white.opacity(0.90) : Theme.secondaryLabel)
-                }
-            }
-        }
-        .frame(width: 88, height: 82)
-        .padding(.horizontal, 6)
-        .background(
-            RoundedRectangle(cornerRadius: 15, style: .continuous)
-                .fill(isSelected ? Theme.accentButton : Theme.card)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 15, style: .continuous)
-                .stroke(
-                    isSelected ? Theme.accentButton : Theme.cardBorder(for: colorScheme),
-                    lineWidth: isSelected ? 1 : 0.5
-                )
-        )
     }
 }

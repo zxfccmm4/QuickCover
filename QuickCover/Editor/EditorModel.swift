@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import Observation
+import UniformTypeIdentifiers
 
 /// One thing on the picture that is covered, or can be.
 struct MaskItem: Identifiable, Equatable, Sendable {
@@ -134,6 +135,7 @@ final class EditorModel {
         var recentEmojis: [String] = []
         var strength: MaskStrength = .standard
         var exportFormat: ExportFormat = .original
+        var exportQuality: Double = 0.92
         var autoAppleIntelligence: Bool = true
 
         static let styleKey = "editor.style"
@@ -145,6 +147,7 @@ final class EditorModel {
         static let recentEmojisKey = "editor.recentEmojis"
         static let strengthKey = "editor.strength"
         static let exportFormatKey = "editor.exportFormat"
+        static let exportQualityKey = "editor.exportQuality"
         static let autoAppleIntelligenceKey = "editor.autoAppleIntelligence"
 
         init(
@@ -157,6 +160,7 @@ final class EditorModel {
             recentEmojis: [String] = [],
             strength: MaskStrength = .standard,
             exportFormat: ExportFormat = .original,
+            exportQuality: Double = 0.92,
             autoAppleIntelligence: Bool = true
         ) {
             self.style = style
@@ -168,6 +172,7 @@ final class EditorModel {
             self.recentEmojis = recentEmojis
             self.strength = strength
             self.exportFormat = exportFormat
+            self.exportQuality = min(max(exportQuality, 0.50), 1.0)
             self.autoAppleIntelligence = autoAppleIntelligence
         }
 
@@ -185,6 +190,7 @@ final class EditorModel {
             let recentEmojis = defaults.stringArray(forKey: recentEmojisKey) ?? []
             let strength = defaults.string(forKey: strengthKey).flatMap(MaskStrength.init(rawValue:)) ?? .standard
             let format = defaults.string(forKey: exportFormatKey).flatMap(ExportFormat.init(rawValue:)) ?? .original
+            let quality = defaults.object(forKey: exportQualityKey) == nil ? 0.92 : defaults.double(forKey: exportQualityKey)
             let autoAI = defaults.object(forKey: autoAppleIntelligenceKey) == nil ? true : defaults.bool(forKey: autoAppleIntelligenceKey)
             return Preferences(
                 style: style,
@@ -196,6 +202,7 @@ final class EditorModel {
                 recentEmojis: recentEmojis,
                 strength: strength,
                 exportFormat: format,
+                exportQuality: quality,
                 autoAppleIntelligence: autoAI
             )
         }
@@ -216,6 +223,7 @@ final class EditorModel {
             defaults.set(recentEmojis, forKey: Self.recentEmojisKey)
             defaults.set(strength.rawValue, forKey: Self.strengthKey)
             defaults.set(exportFormat.rawValue, forKey: Self.exportFormatKey)
+            defaults.set(exportQuality, forKey: Self.exportQualityKey)
             defaults.set(autoAppleIntelligence, forKey: Self.autoAppleIntelligenceKey)
         }
     }
@@ -240,6 +248,18 @@ final class EditorModel {
     var exportAspectFit: ExportAspectFitMode = .fit
     /// Backdrop style around the picture when `.fit` aspect framing adds margins.
     var exportAspectBackdrop: ExportAspectBackdrop = .adaptiveBlur
+    /// Per-image smart carousel slicing configuration for tall screenshots.
+    var sliceOptions: SliceOptions = .off
+    /// Whether the current picture is tall enough (`height / width >= 2.15`) to suggest smart carousel slicing.
+    var isLongImage: Bool { LongImageSlicer.isLongImage(size: size) }
+    /// Protected vertical rects (all OCR text lines + active privacy covers) in full-size pixels so slicing avoids cutting text.
+    var sliceProtectedRects: [CGRect] {
+        var rects = adoptedScaledTextLines.map { Geometry.bounds(of: $0.quad) }
+        for item in items where item.isOn || item.origin == .textLine {
+            rects.append(item.bounds)
+        }
+        return rects
+    }
     /// Whether the watermark configuration sheet is presented.
     var watermarkShown = false
     /// Whether the expanded emoji catalog picker sheet is presented.
@@ -312,6 +332,7 @@ final class EditorModel {
             watermark: watermark,
             stripMetadata: preferences.stripMetadata,
             format: preferences.exportFormat,
+            quality: preferences.exportQuality,
             deviceFrame: deviceFrame,
             exportAspectRatio: exportAspectRatio,
             exportAspectFit: exportAspectFit,
@@ -783,6 +804,13 @@ final class EditorModel {
         preferences.save(to: defaults)
     }
 
+    func setExportQuality(_ quality: Double) {
+        let clamped = min(max(quality, 0.50), 1.0)
+        guard abs(preferences.exportQuality - clamped) > 0.001 else { return }
+        preferences.exportQuality = clamped
+        preferences.save(to: defaults)
+    }
+
     func setAutoAppleIntelligence(_ on: Bool) {
         guard preferences.autoAppleIntelligence != on else { return }
         preferences.autoAppleIntelligence = on
@@ -896,15 +924,173 @@ final class EditorModel {
         items = next
     }
 
-    // MARK: - Export
+    // MARK: - Export (2-Stage Cached Full-Res Base + Multi-Format / Multi-Slice / Quick Export)
 
-    /// The result file, same pixel size as the original, covers & optional watermark pressed in.
-    func exportData() async throws -> Data {
-        let picture = picture
+    private struct FullResBaseCacheKey: Equatable {
+        let itemIDs: [Int]
+        let quadsHash: Int
+        let style: MaskStyle
+        let solidColor: SolidColorPreset
+        let customSolidColor: CustomColorRGB?
+        let mosaicTint: MosaicTint
+        let emoji: String
+        let strength: MaskStrength
+        let tiledWatermark: WatermarkOptions?
+    }
+
+    @ObservationIgnored private var cachedFullResKey: FullResBaseCacheKey?
+    @ObservationIgnored private var cachedFullResBase: CGImage?
+
+    private var currentFullResCacheKey: FullResBaseCacheKey {
+        var hasher = Hasher()
+        for item in enabledItems {
+            hasher.combine(item.id)
+            for q in item.quads {
+                for p in q {
+                    hasher.combine(Int(p.x.rounded()))
+                    hasher.combine(Int(p.y.rounded()))
+                }
+            }
+        }
+        let tiledWM = (watermark.isActive && watermark.placement == .tiled) ? watermark : nil
+        return FullResBaseCacheKey(
+            itemIDs: enabledItems.map(\.id),
+            quadsHash: hasher.finalize(),
+            style: preferences.style,
+            solidColor: preferences.solidColor,
+            customSolidColor: preferences.customSolidColor,
+            mosaicTint: preferences.mosaicTint,
+            emoji: preferences.emoji,
+            strength: preferences.strength,
+            tiledWatermark: tiledWM
+        )
+    }
+
+    func resolvedExportUTType(formatOverride: ExportFormat? = nil, frameOverride: DeviceFrameOptions? = nil) -> UTType {
+        let fmt = formatOverride ?? preferences.exportFormat
+        let frm = frameOverride ?? deviceFrame
+        let raw = fmt.utType(original: picture.fileType)
+        if frm.needsPNG && raw != .pdf {
+            return .png
+        }
+        return raw
+    }
+
+    /// Computes or reuses the full-resolution Stage A redacted image.
+    private func fullResolutionRedactedBase() async throws -> CGImage {
+        let key = currentFullResCacheKey
+        if cachedFullResKey == key, let cached = cachedFullResBase {
+            return cached
+        }
+        let picture = self.picture
         let findings = enabledItems.flatMap(\.findings)
-        let options = exportOptions
+        let appearance = maskAppearance
+        let base = try await Task.detached(priority: .userInitiated) {
+            let upright = try picture.uprightImage()
+            return MaskRenderer.renderRedactedBase(upright, findings: findings, appearance: appearance)
+        }.value
+        cachedFullResKey = key
+        cachedFullResBase = base
+        return base
+    }
+
+    /// Exports one or multiple encoded payloads (single image, multi-slice social carousel, or single/multi-page PDF).
+    func exportPayloads() async throws -> [(data: Data, fileType: UTType)] {
+        let base = try await fullResolutionRedactedBase()
+        let sliceOpts = sliceOptions
+        let protected = sliceProtectedRects
+        let frameOpts = deviceFrame
+        let wm = watermark
+        let aspect = exportAspectRatio
+        let fit = exportAspectFit
+        let backdrop = exportAspectBackdrop
+        let targetType = resolvedExportUTType()
+        let quality = preferences.exportQuality
+        let stripMeta = preferences.stripMetadata
+        let sourceRef = picture.source
+
         return try await Task.detached(priority: .userInitiated) {
-            try MaskRenderer.encode(picture.source, orientation: picture.orientation, findings: findings, options: options)
+            if sliceOpts.isEnabled {
+                let sliceImages = LongImageSlicer.renderSlices(
+                    redactedBase: base,
+                    sliceOptions: sliceOpts,
+                    protectedRects: protected,
+                    deviceFrame: frameOpts,
+                    watermark: wm
+                )
+                if targetType == .pdf {
+                    let pdf = try MaskRenderer.encodePDF(pages: sliceImages, quality: quality)
+                    return [(pdf, .pdf)]
+                }
+                let sliceType: UTType = (frameOpts.needsPNG && !sliceOpts.framesEachSlice) ? .png : targetType
+                return try sliceImages.map { img in
+                    let data = try MaskRenderer.encodeCGImage(
+                        img,
+                        targetType: sliceType,
+                        quality: quality,
+                        metadataSource: nil,
+                        stripMetadata: true
+                    )
+                    return (data, sliceType)
+                }
+            } else {
+                let finalImage = MaskRenderer.applyStudioAndAspect(
+                    base,
+                    watermark: wm,
+                    deviceFrame: frameOpts,
+                    exportAspectRatio: aspect,
+                    exportAspectFit: fit,
+                    exportAspectBackdrop: backdrop
+                )
+                let data = try MaskRenderer.encodeCGImage(
+                    finalImage,
+                    targetType: targetType,
+                    quality: quality,
+                    metadataSource: sourceRef,
+                    stripMetadata: stripMeta
+                )
+                return [(data, targetType)]
+            }
+        }.value
+    }
+
+    /// Primary single-file export entry point (returns multi-page PDF if slicing + PDF is active, or first/single image).
+    func exportData() async throws -> Data {
+        let payloads = try await exportPayloads()
+        guard let first = payloads.first else { throw MaskRenderer.Failure.cannotEncode }
+        return first.data
+    }
+
+    /// Instant 1-tap export from `EditorScreen` long-press menu without entering `ExportScreen`.
+    func quickExport(smartFrame: Bool = false, preferPNGForPasteboard: Bool = false) async throws -> (data: Data, fileType: UTType) {
+        let base = try await fullResolutionRedactedBase()
+        var frameOpts = smartFrame
+            ? DeviceFrameOptions(frameMode: .smart, showsBackground: true, backdropKind: .adaptiveColor)
+            : .none
+        if !smartFrame {
+            frameOpts = deviceFrame
+        }
+        let targetType: UTType = preferPNGForPasteboard ? .png : resolvedExportUTType(frameOverride: frameOpts)
+        let wm = watermark
+        let quality = preferences.exportQuality
+        let stripMeta = preferences.stripMetadata
+        let sourceRef = picture.source
+
+        return try await Task.detached(priority: .userInitiated) {
+            let rendered = MaskRenderer.applyStudioAndAspect(
+                base,
+                watermark: wm,
+                deviceFrame: frameOpts,
+                exportAspectRatio: .original
+            )
+            let data = try MaskRenderer.encodeCGImage(
+                rendered,
+                targetType: targetType,
+                quality: quality,
+                metadataSource: sourceRef,
+                stripMetadata: stripMeta
+            )
+            return (data, targetType)
         }.value
     }
 }
